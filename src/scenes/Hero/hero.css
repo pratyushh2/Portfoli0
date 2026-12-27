@@ -1,0 +1,215 @@
+.hero-track::after {
+  content: '';
+  display: block;
+  height: var(--runway, 0);
+}
+
+.hero {
+  --layer-webgl: 0;
+  --layer-vortex: 1;
+  --layer-objects: 2;
+  --layer-type: 3;
+  --layer-interface: 4;
+  position: sticky;
+  top: 0;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100svh;
+  padding: 3svh var(--spacing-gutter) 4.5svh;
+  overflow-x: clip;
+}
+
+.hero-ice {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 76% 45%, #f6fbff 0%, transparent 38%),
+    linear-gradient(125deg, var(--color-background) 25%, var(--color-background-secondary));
+}
+
+.hero-vortex {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-webgl);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero-fragment {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--layer-objects);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  color: var(--color-background);
+  font: 500 clamp(12px, 1vw, 19px)/1.2 var(--font-mono);
+  white-space: nowrap;
+  text-shadow: 0 1px 4px var(--color-graphite);
+}
+
+.hero-header,
+.hero-footer {
+  z-index: var(--layer-interface);
+  display: flex;
+  justify-content: space-between;
+  line-height: 1;
+}
+
+.hero-header {
+  min-height: max(12svh, 5.5vw);
+  align-items: flex-start;
+}
+
+.hero-mark {
+  font-size: clamp(1.875rem, 2.8vw, 3.125rem);
+  font-weight: 800;
+  letter-spacing: -0.065em;
+  -webkit-text-stroke: 0.035em;
+}
+
+.hero-header nav {
+  display: flex;
+  gap: clamp(1rem, 2.75vw, 4rem);
+  padding-top: 0.2em;
+  font-size: clamp(0.875rem, 1.45vw, 2rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.hero-copy {
+  z-index: var(--layer-type);
+  align-self: start;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.hero-name {
+  mask-clip: no-clip;
+  font-family: var(--font-display);
+  font-size: min(12vw, 22svh, 260px);
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.048em;
+  -webkit-text-stroke: 0.028em currentColor;
+  margin-left: -0.045em;
+  text-box: trim-both cap alphabetic;
+}
+
+.hero-name > span {
+  display: block;
+  width: fit-content;
+}
+
+.hero-name.is-shedding {
+  mask-image: var(--erosion), var(--solid-ink);
+  mask-position: center;
+  mask-size: calc(100% + 24px) calc(100% + 24px);
+  mask-repeat: no-repeat;
+}
+
+/* Keep the top strokes of T and Y apart at display sizes. */
+.hero-t {
+  letter-spacing: 0.018em;
+}
+
+.hero-role {
+  margin-top: min(2vw, 3.6svh);
+  font-size: clamp(1.25rem, min(3vw, 5.5svh), 4rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.042em;
+}
+
+.hero-intro {
+  margin-top: 0.5em;
+  font-size: clamp(1rem, min(1.85vw, 3.4svh), 2.5rem);
+  line-height: 1.14;
+  letter-spacing: -0.008em;
+}
+
+.hero-actions,
+.hero-actions span,
+.hero-footer span {
+  display: flex;
+  align-items: center;
+}
+
+.hero-actions {
+  gap: 1.45em;
+  margin-top: 1.7em;
+  font-size: clamp(1rem, min(1.65vw, 3svh), 2.25rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--color-graphite);
+}
+
+.hero-actions span {
+  gap: 0.18em;
+}
+
+.hero-primary {
+  background: var(--color-graphite);
+  color: white;
+  border-radius: 0.6em;
+  padding: 0.55em 1.2em;
+}
+
+.hero svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.4;
+}
+
+.hero-footer {
+  padding-top: 2rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.75rem, 1.42vw, 1.875rem);
+  font-weight: 600;
+}
+
+.hero-footer span {
+  gap: 0.45em;
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 480px) {
+  .hero-header {
+    min-height: max(12svh, 4rem);
+  }
+
+  .hero-name {
+    font-size: min(17vw, 20svh, 11rem);
+    line-height: 0.84;
+  }
+
+  .hero-role {
+    margin-top: 0.9em;
+    font-size: 5.8vw;
+  }
+
+  .hero-intro {
+    margin-top: 0.8em;
+    font-size: 4.65vw;
+    line-height: 1.3;
+  }
+
+  .hero-actions {
+    font-size: max(0.9375rem, 4.25vw);
+    gap: 1.2em;
+  }
+
+  .hero-primary {
+    padding: 0.8em 1em;
+  }
+
+  .hero-footer {
+    font-size: max(0.75rem, 3vw);
+  }
+}

@@ -1,0 +1,37 @@
+@import "tailwindcss" source("../");
+
+@font-face {
+  font-family: "Manrope";
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@theme static {
+  --color-*: initial;
+  --color-background: #E5EFF7;
+  --color-background-secondary: #CFDFEC;
+  --color-graphite: #101419;
+  --color-primary: #090B0D;
+  --color-secondary: #626D79;
+  --color-silver: #A0A5B1;
+  --color-accent: #36D9F2;
+
+  --font-sans: "Manrope", Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+  --text-display: clamp(3rem, 9vw, 12rem);
+  --text-display--font-weight: 800;
+  --text-display--line-height: 0.95;
+  --text-display--letter-spacing: -0.055em;
+  --text-label: clamp(0.875rem, 1.3vw, 1.5rem);
+  --spacing-gutter: clamp(1.25rem, 3.3vw, 5rem);
+}
+
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-primary);
+    font-family: var(--font-sans);
+  }
+}
