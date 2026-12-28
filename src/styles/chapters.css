@@ -1,0 +1,88 @@
+.chapter {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-type);
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  --chapter-top: 16svh;
+  --chapter-floor: 89svh;
+  --chapter-width: 36vw;
+  --chapter-row-size: clamp(1.25rem, min(2.4vw, 4.5svh), 3.25rem);
+  --chapter-body-size: clamp(1rem, min(1.7vw, 3.2svh), 2.25rem);
+  --chapter-rule: color-mix(in srgb, var(--color-secondary) 45%, transparent);
+}
+
+.chapter[data-active] :is(.chapter-copy, [data-hit]) {
+  pointer-events: auto;
+}
+
+.chapter-copy {
+  position: absolute;
+  top: var(--chapter-top);
+  left: var(--spacing-gutter);
+  width: var(--chapter-width);
+  max-height: calc(var(--chapter-floor) - var(--chapter-top));
+  padding-inline: 0.32rem;
+  margin-inline: -0.32rem;
+  box-sizing: content-box;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--chapter-rule) transparent;
+}
+
+.chapter-heading {
+  margin-left: -0.035em;
+  font: 800 min(7.2vw, 13svh, 9.4rem)/1 var(--font-display);
+  letter-spacing: -0.067em;
+  -webkit-text-stroke: 0.023em;
+  white-space: nowrap;
+}
+
+.chapter :is(a, button) {
+  cursor: pointer;
+}
+
+.hero :is(a, button, [tabindex="0"]):focus-visible {
+  outline: 2px solid #11647c;
+  outline-offset: 3px;
+}
+
+.hero :is(h1, h2)[tabindex="-1"]:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter *, .chapter *::before, .chapter *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 480px) {
+  .chapter {
+    --chapter-top: max(10svh, 3.75rem);
+    --chapter-floor: var(--visual-top, 57svh);
+    --chapter-width: calc(100% - 2 * var(--spacing-gutter));
+    --chapter-row-size: clamp(1.125rem, min(5.6vw, 3.2svh), 2rem);
+    --chapter-body-size: clamp(0.9375rem, min(4.2vw, 2.3svh), 1.5rem);
+  }
+
+  .chapter-heading {
+    font-size: min(13.6vw, 8.4svh);
+  }
+}
+
+@media (min-aspect-ratio: 1/1) and (min-width: 481px) and (max-height: 510px) {
+  .chapter {
+    --chapter-top: 14svh;
+    --chapter-row-size: clamp(1rem, 2vw, 1.25rem);
+    --chapter-body-size: clamp(0.875rem, 1.75vw, 1rem);
+    --chapter-width: 39vw;
+  }
+
+  .chapter-heading {
+    font-size: min(7.2vw, 10svh);
+  }
+}
+

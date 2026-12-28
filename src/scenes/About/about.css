@@ -4,26 +4,16 @@
 }
 
 /* The fragment target lives in the scroll track, outside the sticky viewport. */
-#about {
+.scene-anchor {
   position: absolute;
-  top: var(--about-anchor, 0);
+  top: 0;
   width: 1px;
   height: 1px;
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.hero-track) {
-    scroll-behavior: smooth;
-  }
-}
-
 .hero-header a {
   position: relative;
-}
-
-.hero:has(a[aria-current]) .hero-header {
-  pointer-events: none;
 }
 
 .hero-header :is(.hero-mark, nav) {

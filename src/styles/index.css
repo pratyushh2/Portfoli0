@@ -16,6 +16,8 @@
   --color-secondary: #626D79;
   --color-silver: #A0A5B1;
   --color-accent: #36D9F2;
+  --color-ice: #EDF8FF;
+  --color-deep: #354D63;
 
   --font-sans: "Manrope", Arial, sans-serif;
   --font-display: var(--font-sans);
@@ -33,5 +35,10 @@
     background: var(--color-background);
     color: var(--color-primary);
     font-family: var(--font-sans);
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
   }
 }

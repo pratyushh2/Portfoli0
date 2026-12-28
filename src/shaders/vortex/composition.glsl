@@ -8,6 +8,7 @@ uniform float uOpacity;
 uniform float uFlight;
 uniform float uLight;
 uniform float uAssembly;
+uniform float uArrival;
 uniform vec3 uOpening;
 uniform vec3 uIce;
 uniform vec3 uSilver;
@@ -40,5 +41,5 @@ float visibility(vec2 p) {
   // Leave pale silver at the corners under the two locked footer labels.
   float corners = smoothstep(0.76, 0.965, p.x) + 1.0 - smoothstep(0.10, 0.33, p.x);
   float cover = amount * (1.0 - 0.84 * corners * smoothstep(0.8, 0.955, p.y));
-  return mix(cover, 1.0, uFlight);
+  return mix(cover, 1.0, uFlight) * uArrival;
 }

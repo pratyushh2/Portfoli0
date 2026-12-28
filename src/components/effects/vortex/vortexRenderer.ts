@@ -18,6 +18,10 @@ import { createFloatingObjects } from '../../../scenes/Hero/floatingObjects'
 import { heroConfig } from '../../../scenes/Hero/heroConfig'
 import { ramp, type HeroTimeline } from '../../../scenes/Hero/heroTimeline'
 import { createNameParticles } from '../../../scenes/Hero/nameParticles'
+import { aboutInteractive, sceneLabel } from '../../../scenes/journey'
+import { stackedVisualTop } from '../../../scenes/scene'
+import { createChapterRuntime } from '../chapterRuntime'
+import { returnHeroCount } from '../chapterTransition'
 import { createFlight } from './cameraFlight'
 import { createVortexGeometry, selectDrawRanges } from './createVortexGeometry'
 import { unpackGeometry, type GeometryPayload, type VortexGeometry } from './geometryTransfer'
@@ -51,6 +55,7 @@ function createUniforms(pointer: ReturnType<typeof createPointerField>) {
     uSection: { value: 0 },
     uLight: { value: 0 },
     uAssembly: { value: 0 },
+    uArrival: { value: 1 },
     uTargets: { value: new Float32Array(nodeCapacity * 3) },
     uNodeCount: { value: 1 },
     uStreak: { value: heroConfig.exit.streak },
@@ -99,6 +104,8 @@ function createLayers(geometry: VortexGeometry, uniforms: ReturnType<typeof crea
   })
   return {
     scene,
+    paths: geometry.lines.getAttribute('position').array,
+    setGrainCount(count: number) { geometry.grains.setDrawRange(0, count) },
     setQuality(next: Quality) {
       selectDrawRanges(geometry, next)
       uniforms.uGrainScale.value = next.size
@@ -150,6 +157,8 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
   const { exit } = heroConfig
   const aboutCopy = hero.querySelector<HTMLElement>('.about-copy')!
   const controls = createNetworkControls(hero, () => stop.requestFrame())
+  const chapters = createChapterRuntime(hero, camera,
+    () => stop.requestFrame(), value => stop.setSuspended(value))
   let network: NeuralScene | undefined
   let pointerActive = false
   let extrasActive = false
@@ -161,6 +170,8 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
   let height = 0
   let focal = 0
   let ratio = 1
+  let homeX = 0
+  let homeY = 0
   let failed = false
 
   function stopWorker() {
@@ -215,7 +226,13 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
     uniforms.uFocalLength.value = focal * ratio
     uniforms.uPointScale.value = ratio * Math.min(1.4, Math.max(0.64, focal / 940))
     name.setRatio(ratio)
-    network?.setRatio(ratio)
+    network?.setRatio(ratio, quality.label)
+    const mobile = width <= height || width <= 480
+    chapters.resize({
+      width, height, focal, ratio, mobile, quality: quality.label,
+      visualTop: mobile ? stackedVisualTop(height) : 0.13,
+      visualBottom: mobile ? 0.90 : 0.89,
+    }, homeX, homeY)
   }
 
   function resize() {
@@ -232,6 +249,8 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
     const bottom = portrait ? (copy.getBoundingClientRect().bottom - top) / height : -1
     const center = portrait ? config.portraitCenter : config.center
     const y = portrait ? Math.min(0.86, Math.max(center.y, bottom + 0.095)) : center.y
+    homeX = center.x
+    homeY = y
 
     // Shift the frustum, leaving the camera looking down the actual tunnel.
     camera.zoom = portrait
@@ -249,6 +268,7 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
       controls.setScene()
       network?.dispose()
       network = createNeuralScene(portrait, camera, uniforms.uTargets.value)
+      network.setRatio(ratio, quality.label)
       uniforms.uNodeCount.value = network.graph.nodes.length
     }
     network.resize(width, height, focal, ratio, (bounds.right - left) / width, (bounds.bottom - top) / height)
@@ -258,6 +278,8 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
   // The assembled network stays stationary during the scroll-only text
   // reveal. Scroll, resize and input can wake the loop without polling.
   function needsAnimation() {
+    if (timeline.returning) return true
+    if (timeline.state.skills.enter > 0.7) return chapters.needsAnimation(timeline.state)
     const p = timeline.aboutProgress
     return p < aboutConfig.scroll.assembly || p >= aboutConfig.scroll.action[1]
   }
@@ -267,33 +289,40 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
     try {
       if (needsResize && !resize()) return false
       if (!network) return false
-      const progress = timeline.progress
-      const about = timeline.aboutProgress
+      timeline.advanceReturn(delta)
+      const { state, returning, reduced } = timeline
+      const { hero: progress, about, skills, returnProgress } = state
       const assembly = Math.min(1, about / aboutConfig.scroll.assembly)
       const settle = ramp(assembly, 0, 1)
-      const intro = timeline.introTime
+      const intro = returning ? heroConfig.entrance.objects[1] * ramp(returnProgress, 0.36, 0.96) : timeline.introTime
       // On a direct About visit, wait until reverse scroll approaches the
       // handoff. Geometry survives subsequent scene and quality changes.
-      if (!layers && about < aboutConfig.scroll.action[1]) prepareLayers()
-      if (quality.observe(interval, progress === 0)) setResolution()
+      if (!layers && (about < aboutConfig.scroll.action[1]
+          || (!reduced && state.active === 'contact' && useWorker && !prepared))) prepareLayers()
+      if (quality.observe(interval, !returning && progress === 0)) setResolution()
       monitor?.begin()
       flight.update(progress, settle)
-      controls.setScene(about >= aboutConfig.scroll.action[1] ? network : undefined)
-      if (about > 0) {
-        const selected = network.update(about, delta, timeline.reduced, controls.pointer,
-          controls.inside, controls.focused)
+      chapters.prepare(state, network, reduced, returning)
+      const aboutVisible = about > 0 && skills.enter < 0.99
+      controls.setScene(aboutInteractive(state) ? network : undefined)
+      if (aboutVisible) {
+        const selected = network.update(about, delta, reduced, controls.pointer,
+          controls.inside, controls.focused, skills.enter)
         controls.highlight(selected)
       }
-      if (pointerActive && about > 0) pointer.reset()
-      pointerActive = !about
+      if (pointerActive && (about > 0 || returning)) pointer.reset()
+      pointerActive = !about && !returning
       if (pointerActive) pointer.update(elapsed, delta)
       if (progress < exit.light || extrasActive) {
         objects.update(elapsed, delta, intro, progress, uniforms.uPointer.value, pointer.target, pointer.inside)
-        name.update(elapsed, progress, !timeline.reduced && intro >= heroConfig.entrance.second[1])
+        name.update(elapsed, progress, !reduced && !returning && intro >= heroConfig.entrance.second[1])
       }
       extrasActive = progress < exit.light
       renderer.clear()
-      if (assembly < 1 && layers) {
+      const arrival = returning ? ramp(returnProgress, 0.24, 0.84) : 1
+      if (assembly < 1 && layers && arrival > 0) {
+        uniforms.uArrival.value = arrival
+        layers.setGrainCount(returning ? returnHeroCount(quality.label, returnProgress) : quality.current.particles)
         layers.flightTravel(flight.section)
         uniforms.uSection.value = flight.section
         uniforms.uTime.value = elapsed
@@ -306,12 +335,17 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
           + aboutConfig.transition.acceleration * assembly ** 2
         renderer.render(layers.scene, camera)
       }
-      if (extrasActive || assembly > 0.35) {
+      if ((extrasActive && arrival > 0) || (aboutVisible && assembly > 0.35)) {
         if (assembly < 1) renderer.clearDepth()
         renderer.render(extrasActive ? extras : network.scene, camera)
       }
-      monitor?.end(interval, quality.label, !about ? 'Hero' : assembly < 1 ? 'Hero → About' : 'About',
-        timeline.reduced || !needsAnimation())
+      if (skills.enter > 0.7 || returning) {
+        // The closing wave and Hero share one projection. During the direct
+        // return, restore the centered projection for the fading wave pass.
+        if (returning) flight.update(1, 1)
+        chapters.render(renderer, state, elapsed, delta, reduced, returning, layers?.paths)
+      }
+      monitor?.end(interval, quality.label, sceneLabel(state, returning), reduced || !needsAnimation())
       if (failed) timeline.fallback()
       if (needsResize || failed) canvas.style.visibility = failed ? 'hidden' : 'visible'
       return !failed
@@ -329,12 +363,18 @@ export function mountVortex(canvas: HTMLCanvasElement, copy: HTMLElement, timeli
     pointer.reset()
     quality.reset()
     controls.setScene()
-  }, timeline.scroll, needsAnimation)
+    chapters.pause()
+  }, timeline.scroll, needsAnimation, available => {
+    if (available) timeline.attach()
+    else timeline.fallback()
+  })
+  if (hero.querySelector('dialog[open]')) hero.dispatchEvent(new Event('scenechange'))
   return () => {
     stop()
     stopWorker()
     prepared = undefined
     monitor?.dispose()
+    chapters.dispose()
     controls.dispose()
     network?.dispose()
     pointer.dispose()

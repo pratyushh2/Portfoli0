@@ -135,8 +135,8 @@
 }
 
 .hero-actions,
-.hero-actions span,
-.hero-footer span {
+.hero-actions a,
+.hero-footer :is(span,a) {
   display: flex;
   align-items: center;
 }
@@ -151,7 +151,7 @@
   color: var(--color-graphite);
 }
 
-.hero-actions span {
+.hero-actions a {
   gap: 0.18em;
 }
 
@@ -175,8 +175,26 @@
   font-weight: 600;
 }
 
-.hero-footer span {
+.hero-footer :is(span,a) {
   gap: 0.45em;
+}
+
+.hero-footer [hidden] {
+  display: none;
+}
+
+.hero-footer a,
+.hero-header a {
+  pointer-events: auto;
+}
+
+.hero-header,
+.hero-footer {
+  pointer-events: none;
+}
+
+.hero-footer span {
+  pointer-events: auto;
 }
 
 @media (max-aspect-ratio: 1/1), (max-width: 480px) {

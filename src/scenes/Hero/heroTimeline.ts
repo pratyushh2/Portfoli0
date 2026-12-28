@@ -1,22 +1,13 @@
 import { heroConfig } from './heroConfig'
 import { aboutConfig } from '../About/aboutConfig'
+import { bindScenes } from '../domScenes'
+import { stackedVisualTop } from '../scene'
+import {
+  createJourneyState, journeyConfig, measureJourney, ramp, remapOffset, sampleJourney,
+  sampleReturn, sceneForHash, type JourneyLayout,
+} from '../journey'
 
-export function ramp(value: number, start: number, end: number) {
-  const t = Math.max(0, Math.min(1, (value - start) / (end - start)))
-  return t * t * (3 - 2 * t)
-}
-
-export function sceneProgress(offset: number, heroDistance: number, aboutDistance: number,
-  result = { hero: 0, about: 0 }) {
-  // Reduced motion and CSS fallback switch directly between the two readable states.
-  if (!heroDistance) {
-    result.hero = result.about = Number(offset >= aboutDistance / 2)
-  } else {
-    result.hero = Math.min(1, Math.max(0, offset / heroDistance))
-    result.about = Math.min(1, Math.max(0, (offset - heroDistance) / aboutDistance))
-  }
-  return result
-}
+export { ramp, sceneProgress } from '../journey'
 
 export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement) {
   const track = hero.parentElement!
@@ -32,26 +23,21 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
   const footer = get('.hero-footer')
   const title = get('.hero-name')
   const copy = get('.hero-copy')
-  const link = get('a[href="#about"]')
-  const counter = get('[data-scene]')
-  const about = get('.about-copy')
-  const ice = get('.about-ice')
-  const heading = get('#about-title')
-  const paragraph = get('.about-copy p')
-  const follow = get('.about-action')
-  const { scroll: timing, transition } = aboutConfig
-  let lines = 1
-  let aboutDistance = 0
-  let aboutProgress = 0
-  let distance = 0
+  const dom = bindScenes(hero)
+  const state = createJourneyState()
+  let layout!: JourneyLayout
   let origin = 0
-  let progress = 0
+  let trackTop = 0
+  let lastOffset = NaN
+  let returnTime = 0
+  let returning = false
   let ready = true
+  let attached = false
   let settled = reduced.matches
-  const state = { hero: 0, about: 0 }
   let previousFade = -1
   let previousUI = -1
   let previousWipe = -1
+  let previousCopy = -1
 
   function enter(node: HTMLElement, timing: readonly [number, number], text = false) {
     const from = text
@@ -84,126 +70,181 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
     }
   }
 
-  function revealAbout(p: number) {
-    const visible = p >= timing.heading[0]
-    about.style.visibility = visible ? 'visible' : 'hidden'
-    about.inert = p < timing.action[1]
-    ice.style.opacity = String(ramp(p, 0, timing.assembly))
-    if (!visible) return
-    const headingFade = ramp(p, ...timing.heading)
-    heading.style.opacity = String(headingFade)
-    heading.style.transform = headingFade === 1 ? '' : `translateY(${transition.rise * (1 - headingFade)}px)`
-    heading.style.filter = headingFade === 1 ? '' : `blur(${transition.blur * (1 - headingFade)}px)`
-    follow.style.opacity = String(ramp(p, ...timing.action))
-
-    // Mask the browser's actual line boxes. The paragraph and inline controls
-    // never need splitting, reparenting or reflowing during scroll.
-    const [start, end] = timing.lines
-    if (p >= end) {
-      paragraph.style.maskImage = ''
-      return
-    }
-    const stops = []
-    for (let i = 0; i < lines; i++) {
-      const t = (p - start) / (end - start)
-      const delay = 0.6 * i / Math.max(1, lines - 1)
-      const alpha = ramp(t, delay, delay + 0.4)
-      stops.push(`rgb(0 0 0 / ${alpha}) ${100 * i / lines}% ${100 * (i + 1) / lines}%`)
-    }
-    paragraph.style.maskImage = `linear-gradient(to bottom, ${stops.join(',')})`
-  }
-
-  function scroll() {
-    const next = sceneProgress(window.scrollY - origin, distance, aboutDistance, state)
-    if (next.hero === progress && next.about === aboutProgress) return
-    const updateAbout = Math.min(timing.action[1], next.about) !== Math.min(timing.action[1], aboutProgress)
-    progress = next.hero
-    aboutProgress = next.about
-    if (progress > 0) finishEntrance()
+  function paint() {
+    const { hero: progress, about, returnProgress: restart } = state
+    if (progress > 0 || about > 0 || returning) finishEntrance()
     const fade = ramp(progress, 0, exit.dissolve)
     if (previousFade !== fade) {
       previousFade = fade
+      actions.inert = fade === 1
       role.style.opacity = intro.style.opacity = actions.style.opacity = String(1 - fade)
       role.style.filter = intro.style.filter = fade > 0 && fade < 1 ? `blur(${fade * 5}px)` : ''
     }
-    const ui = 1 - ramp(progress, 0.08, exit.flight) + ramp(aboutProgress, 0.1, timing.assembly)
+    const ui = returning ? 1 : 1 - ramp(progress, 0.08, exit.flight)
+      + ramp(about, 0.1, aboutConfig.scroll.assembly)
     if (previousUI !== ui) {
       previousUI = ui
       header.style.opacity = footer.style.opacity = String(ui)
       if (header.inert !== (ui === 0)) header.inert = footer.inert = ui === 0
     }
-    if (copy.inert !== (progress >= exit.flight)) {
-      copy.inert = progress >= exit.flight
-      copy.style.visibility = copy.inert ? 'hidden' : ''
+    const alpha = returning ? ramp(restart, 0.4, 0.91) : Number(progress < exit.flight)
+    if (alpha !== previousCopy) {
+      previousCopy = alpha
+      copy.inert = alpha < 0.9
+      copy.style.visibility = alpha ? '' : 'hidden'
+      copy.style.opacity = alpha === 1 ? '' : String(alpha)
+      copy.style.translate = alpha && alpha < 1 ? `0 ${(1 - alpha) * 16}px` : ''
     }
-    const active = aboutProgress >= 0.1
-    if (active !== link.hasAttribute('aria-current')) {
-      if (active) link.setAttribute('aria-current', 'location')
-      else link.removeAttribute('aria-current')
-      counter.textContent = active ? '02 / 06' : '01 / 06'
-    }
-    if (updateAbout) revealAbout(aboutProgress)
     const wipe = Math.max(0, Math.min(1, (progress - exit.dissolve) / (exit.flight - exit.dissolve)))
-    if (wipe === previousWipe) return
-    previousWipe = wipe
-    const front = 110 - 120 * wipe
-    title.style.maskImage = !wipe ? ''
-      : `linear-gradient(90deg, black ${front - 7}%, transparent ${front + 7}%)`
+    if (wipe !== previousWipe) {
+      previousWipe = wipe
+      const front = 110 - 120 * wipe
+      title.style.maskImage = !wipe ? ''
+        : `linear-gradient(90deg, black ${front - 7}%, transparent ${front + 7}%)`
+    }
+    dom.paint(state)
+  }
+
+  function scroll() {
+    const y = window.scrollY
+    if (returning && y <= trackTop + 1) return
+    returning = false
+    const offset = y - origin
+    if (offset === lastOffset) return
+    lastOffset = offset
+    sampleJourney(layout, offset, state)
+    paint()
   }
 
   function resize() {
-    if (reduced.matches) finishEntrance()
-    const excess = Math.max(0, hero.offsetHeight - window.innerHeight)
-    origin = track.getBoundingClientRect().top + window.scrollY + excess
-    const viewport = Math.min(hero.offsetHeight, window.innerHeight)
-    distance = ready && !reduced.matches ? Math.round(window.innerHeight * exit.distance) : 0
-    aboutDistance = Math.round(viewport * (distance ? timing.distance : 1))
-    lines = Math.max(1, Math.round(paragraph.offsetHeight / parseFloat(getComputedStyle(paragraph).lineHeight)))
+    if (reduced.matches || !ready) {
+      finishEntrance()
+      returning = false
+    }
+    const height = hero.offsetHeight
+    const viewport = Math.min(height, window.innerHeight)
+    const excess = Math.max(0, height - viewport)
+    const prior = layout
+    const previousOrigin = origin
+    const before = window.scrollY
+    trackTop = track.getBoundingClientRect().top + before
+    origin = trackTop + excess
+    layout = measureJourney(viewport, viewport < 610 || window.innerWidth < 481, reduced.matches || !ready)
+    const mobileTop = stackedVisualTop(viewport)
     hero.style.top = `${-excess}px`
-    track.style.setProperty('--runway', `${distance + aboutDistance + window.innerHeight - viewport}px`)
-    track.style.setProperty('--about-anchor', `${excess + distance + Math.ceil(aboutDistance * timing.anchor)}px`)
-    aboutProgress = -1
+    hero.style.setProperty('--visual-top', `${mobileTop * viewport}px`)
+    track.style.setProperty('--runway', `${layout.distance + window.innerHeight - viewport}px`)
+    dom.resize(layout, excess)
+    // Maintain the reading position after a viewport or motion preference change.
+    if (prior && !returning && before > previousOrigin
+        && (prior.distance !== layout.distance || previousOrigin !== origin)) {
+      const offset = remapOffset(prior, layout, before - previousOrigin, state.active)
+      window.scrollTo({ top: origin + Math.round(offset), behavior: 'instant' })
+    }
+    lastOffset = NaN
+    scroll()
+  }
+
+  function navigate(event: MouseEvent) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey
+        || event.metaKey || event.shiftKey || !(event.target instanceof Element)) return
+    const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]')
+    const id = link && sceneForHash(link.hash)
+    if (!link || !id) return
+    event.preventDefault()
+    if (location.hash !== link.hash) history.pushState(null, '', link.hash)
+    dom.requestFocus(event.detail === 0 ? id : undefined)
+    returning = id === 'hero' && state.active === 'contact' && !reduced.matches && ready && attached
+    returnTime = 0
+    const top = id === 'hero' ? trackTop : origin + layout.anchor[id]
+    const instant = reduced.matches || !ready || returning
+    window.scrollTo({ top, behavior: instant ? 'instant' : 'smooth' })
+    lastOffset = NaN
+    if (returning) {
+      sampleReturn(state, 0)
+      paint()
+      hero.dispatchEvent(new Event('scenechange'))
+    } else if (instant || Math.abs(window.scrollY - top) < 1) {
+      scroll()
+    }
+  }
+
+  function advanceReturn(dt: number) {
+    if (!returning) return
+    returnTime += dt
+    const t = ramp(returnTime, 0, journeyConfig.returnSeconds)
+    if (t >= 1) {
+      returning = false
+      lastOffset = NaN
+      scroll()
+      return
+    }
+    sampleReturn(state, t)
+    paint()
+  }
+
+  function listen() {
+    window.addEventListener('resize', resize)
+    window.addEventListener('scroll', scroll, { passive: true })
+  }
+
+  function detach() {
+    window.removeEventListener('scroll', scroll)
+    window.removeEventListener('resize', resize)
+  }
+
+  function followHash() {
+    const destination = sceneForHash(location.hash)
+    if (!destination) return
+    returning = false
+    dom.requestFocus()
+    window.scrollTo({ top: destination === 'hero' ? trackTop : origin + layout.anchor[destination], behavior: 'instant' })
+    lastOffset = NaN
     scroll()
   }
 
   resize()
-  if (window.location.hash === '#about' && !window.scrollY) {
-    document.getElementById('about')?.scrollIntoView({ behavior: 'instant' })
-    scroll()
-  }
-  window.addEventListener('resize', resize)
-  window.addEventListener('scroll', scroll, { passive: true })
+  followHash()
+  listen()
+  window.addEventListener('hashchange', followHash)
   reduced.addEventListener('change', resize)
+  hero.addEventListener('click', navigate)
   return {
     // Once mounted, the shared animation frame owns both DOM and WebGL updates.
     attach() {
-      window.removeEventListener('scroll', scroll)
-      window.removeEventListener('resize', resize)
+      attached = true
+      detach()
+      if (!ready) {
+        ready = true
+        delete hero.dataset.noNetwork
+        for (const button of hero.querySelectorAll<HTMLButtonElement>('.about-copy button')) button.disabled = false
+      }
     },
-    scroll,
-    get progress() { return progress },
-    get aboutProgress() { return aboutProgress },
+    scroll, state, advanceReturn,
+    get returning() { return returning },
+    get progress() { return state.hero },
+    get aboutProgress() { return state.about },
     get reduced() { return reduced.matches },
     get introTime() { return settled ? entrance.objects[1] : (performance.now() - started) / 1000 },
     resize,
     fallback() {
-      ready = false
-      window.addEventListener('resize', resize)
-      window.addEventListener('scroll', scroll, { passive: true })
+      ready = attached = false
+      listen()
       hero.dataset.noNetwork = ''
-      for (const button of about.querySelectorAll('button')) button.disabled = true
-      finishEntrance()
+      for (const button of hero.querySelectorAll<HTMLButtonElement>('.about-copy button')) button.disabled = true
       resize()
       title.style.maskImage = ''
       title.classList.remove('is-shedding')
     },
     dispose() {
-      window.removeEventListener('resize', resize)
-      window.removeEventListener('scroll', scroll)
+      detach()
+      window.removeEventListener('hashchange', followHash)
+      hero.removeEventListener('click', navigate)
       reduced.removeEventListener('change', resize)
       finishEntrance()
+      dom.dispose()
       track.style.removeProperty('--runway')
-      track.style.removeProperty('--about-anchor')
+      hero.style.removeProperty('--visual-top')
       hero.style.removeProperty('top')
     },
   }

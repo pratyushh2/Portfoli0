@@ -7,11 +7,13 @@ export function startVortexLoop(
   resetInteraction: () => void,
   updateScroll?: () => void,
   needsAnimation?: () => boolean,
+  contextChange?: (available: boolean) => void,
 ) {
   const motion = vortexConfig.motion
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let inView = false
   let lost = false
+  let suspended = false
   let disposed = false
   let dirty = true
   let scrolled = true
@@ -20,7 +22,7 @@ export function startVortexLoop(
   let elapsed = 0
 
   function active() {
-    return !disposed && inView && !document.hidden && !lost
+    return !disposed && inView && !document.hidden && !lost && !suspended
   }
 
   function pause() {
@@ -50,10 +52,14 @@ export function startVortexLoop(
       pause()
       return
     }
-    // A resize can put a previously static stage into an animated scene.
-    const resumed = dirty && !animate && !reduced.matches && motion.flowSpeed > 0 && needsAnimation?.()
     dirty = false
-    if (animate || resumed) schedule()
+    // Input, scroll and resize can all start a new animation on a static
+    // stage. Check after drawing so the first interaction gets a real delta
+    // on the very next frame, without polling resting scenes.
+    if (!reduced.matches && motion.flowSpeed > 0 && (needsAnimation?.() ?? true)) {
+      last = now
+      schedule()
+    } else last = undefined
   }
 
   function invalidate() {
@@ -68,17 +74,26 @@ export function startVortexLoop(
 
   function sync() {
     pause()
+    scrolled = true
     schedule()
+  }
+
+  function setSuspended(value: boolean) {
+    if (suspended === value) return
+    suspended = value
+    sync()
   }
 
   function contextLost() {
     lost = true
     canvas.style.visibility = 'hidden'
     pause()
+    contextChange?.(false)
   }
 
   function contextRestored() {
     lost = false
+    contextChange?.(true)
     invalidate()
   }
 
@@ -111,5 +126,5 @@ export function startVortexLoop(
     canvas.removeEventListener('webglcontextlost', contextLost)
     canvas.removeEventListener('webglcontextrestored', contextRestored)
   }
-  return Object.assign(stop, { requestFrame: schedule })
+  return Object.assign(stop, { requestFrame: schedule, setSuspended })
 }

@@ -15,6 +15,8 @@ import { heroConfig } from '../Hero/heroConfig'
 import { ramp } from '../Hero/heroTimeline'
 import { aboutConfig } from './aboutConfig'
 import { createGraph, layoutGraph } from './network'
+import { matchNeurons } from './networkMorph'
+import type { SceneView } from '../scene'
 import { createSignals } from './signals'
 
 const { network, scroll, signal, transition } = aboutConfig
@@ -99,6 +101,29 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
   let matricesDirty = true
   let lastProgress = -1
   let focus = 0
+  const displayed = nodes.map(() => new Vector3())
+  let destinations: ReturnType<typeof matchNeurons> | undefined
+  let lastMorph = -1
+
+  function setHandoff(view: SceneView, anchors: Float32Array, style: Float32Array) {
+    destinations = matchNeurons(graph, view, anchors, style)
+    lastMorph = -1
+  }
+
+  function positionNodes(t: number) {
+    for (let i = 0; i < nodes.length; i++) {
+      displayed[i]!.copy(nodes[i]!.position)
+      if (t && destinations) displayed[i]!.lerp(destinations[i]!.position, t)
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const { from, to } = edges[i]!
+      displayed[from]!.toArray(starts.array, i * 3)
+      displayed[to]!.toArray(ends.array, i * 3)
+    }
+    starts.needsUpdate = ends.needsUpdate = true
+    matricesDirty = true
+    lastMorph = t
+  }
 
   function resize(width: number, height: number, focal: number, ratio: number,
     copyRight: number, copyBottom: number) {
@@ -107,11 +132,8 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
     dpr.value = ratio
     layoutGraph(graph, width, height, focal, copyRight, copyBottom)
     source.set(-0.31 * width / focal, -0.545 * height / focal, -1).multiplyScalar(network.nearDepth)
-    edges.forEach(({ from, to }, i) => {
-      nodes[from]!.position.toArray(starts.array, i * 3)
-      nodes[to]!.position.toArray(ends.array, i * 3)
-    })
-    starts.needsUpdate = ends.needsUpdate = true
+    destinations = undefined
+    positionNodes(0)
   }
 
   // Intersect the actual world-space spheres and choose the closest surface.
@@ -144,17 +166,20 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
   }
 
   function update(progress: number, dt: number, reduced: boolean, pointer: Vector2,
-    inside: boolean, keyboard: number) {
+    inside: boolean, keyboard: number, handoff = 0) {
     const assembly = Math.min(1, progress / scroll.assembly)
-    const settle = reduced ? 0 : ramp(progress, scroll.prepare, 1)
+    const morph = destinations ? ramp(handoff, 0, 0.78) : 0
+    if (lastMorph !== morph) positionNodes(morph)
+    const settle = reduced ? 0 : ramp(progress, scroll.prepare, 1) * (1 - morph)
     const speed = reduced ? 1 : 1 - Math.exp(-dt * network.hoverRate)
-    const interactive = progress >= scroll.action[1]
+    const interactive = progress >= scroll.action[1] && handoff < 0.12
     // A stationary pointer and settled camera have the same hit every frame.
     const moving = !reduced && interactive && parallax.distanceToSquared(pointer) > 0.000001
-    if (!interactive || reduced) parallax.set(0, 0)
+    if (reduced) parallax.set(0, 0)
+    else if (!interactive) parallax.multiplyScalar(handoff > 0 && morph < 1 ? 1 - speed : 0)
     else if (moving) parallax.lerp(pointer, speed)
     else parallax.copy(pointer)
-    const scale = mobile ? 0.45 : 1
+    const scale = (mobile ? 0.45 : 1) * (1 - morph)
     // Counter the camera translation slightly so the near neurons stay under
     // the pointer while the more distant layers shift behind them.
     group.rotation.set(parallax.y * network.tilt * scale,
@@ -164,6 +189,7 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
       // The flight ends on the optical axis, so parallax never accumulates.
       camera.position.x = parallax.x * network.parallax * scale
       camera.position.y = parallax.y * network.parallax * scale
+      camera.position.z = group.position.z - 0.19 * Math.sin(Math.PI * morph)
       camera.updateMatrixWorld()
     }
     group.updateMatrixWorld()
@@ -180,13 +206,15 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
     lastProgress = progress
     focus += (Number(selected >= 0) - focus) * speed
     if (assembly < 1) view.multiplyMatrices(camera.matrixWorldInverse, group.matrixWorld)
-    nodeOpacity.value = ramp(assembly, 0.35, 0.93)
-    edgeOpacity.value = ramp(assembly, 0.5, 1)
+    nodeOpacity.value = ramp(assembly, 0.35, 0.93) * (1 - ramp(handoff, 0.7, 0.99))
+    edgeOpacity.value = ramp(assembly, 0.5, 1) * (1 - ramp(handoff, 0.3, 0.9))
+    wires.visible = edgeOpacity.value > 0
+    stream.visible = !mobile && wires.visible
     if (interactive) {
       signals.update(dt, reduced)
       if (!reduced) clock.value += dt
     }
-    const charge = ramp(progress, scroll.assembly, scroll.action[1])
+    const charge = ramp(progress, scroll.assembly, scroll.action[1]) * (1 - morph)
     let changed = matricesDirty
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!
@@ -196,12 +224,15 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
       hover[i] = interactive && Math.abs(goal - previous) > 0.001 ? MathUtils.lerp(previous, goal, speed) : goal
       if (matricesDirty || previous !== hover[i]) {
         const grow = ramp(assembly, 0.28 + 0.16 * node.jitter, 0.94 + 0.09 * node.jitter)
-        const size = node.radius * (0.15 + 0.85 * grow) * (1 + hover[i]! * network.hoverScale)
-        matrix.makeScale(size, size, size).setPosition(node.position)
+        const radius = MathUtils.lerp(node.radius, destinations?.[i]?.radius ?? node.radius, morph)
+        const size = radius * (0.15 + 0.85 * grow) * (1 + hover[i]! * network.hoverScale)
+        matrix.makeScale(size, size, size).setPosition(displayed[i]!)
         spheres.setMatrixAt(i, matrix)
         changed = true
       }
-      surface.setXYZ(i, Number(node.glass), signals.nodes[i]! * charge, hover[i]!)
+      const glass = Number(node.glass)
+      surface.setXYZ(i, MathUtils.lerp(glass, destinations?.[i]?.glass ?? glass, morph),
+        signals.nodes[i]! * charge, hover[i]!)
     }
     if (changed) spheres.instanceMatrix.needsUpdate = true
     matricesDirty = false
@@ -219,8 +250,11 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
 
   signals.update(0, false)
   return {
-    scene, graph, update, resize, pick, nextVisible, send: signals.send,
-    setRatio(ratio: number) { dpr.value = ratio },
+    scene, graph, update, resize, pick, nextVisible, setHandoff, send: signals.send,
+    setRatio(ratio: number, quality: SceneView['quality'] = 'high') {
+      dpr.value = ratio
+      grains.setDrawRange(0, quality === 'high' ? 1800 : quality === 'medium' ? 1000 : 500)
+    },
     dispose() {
       spheres.dispose()
       for (const mesh of [spheres, wires, stream]) {

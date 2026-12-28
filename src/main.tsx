@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import './styles/index.css'
+import './styles/chapters.css'
 import { Hero } from './scenes/Hero'
 
 const root = document.getElementById('root')
