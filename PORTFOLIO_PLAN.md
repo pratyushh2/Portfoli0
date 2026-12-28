@@ -1,34 +1,47 @@
 # Pratyush Jha portfolio
 
-Phase 0 mounts an empty React root. The following scenes are planned only. The eight local PNGs guide composition and interaction. Confirm professional details separately before publishing any copy.
+## Local review
 
-## Visual direction
+Use Node 24 and npm. Run `npm ci` for a fresh checkout, then `npm run dev`. The default preview is [localhost](http://localhost:5173/). Use `npm test` for the terminal suite, `npm run typecheck` for TypeScript and `npm run build` for the production bundle.
 
-Use the seven palette tokens in `src/styles/index.css`. Keep the black wordmark and navigation near opposite top corners, with the technical cue and scene count along the bottom. Preserve clear space around text as particles cross the viewport. Reserve cyan for active paths, short underlines and selected points. Use dark text for small labels on pale surfaces.
+The owner reviews the experience on localhost. Terminal tests cover math, geometry, state, markup and lifecycle. Shader compilation on the target GPU, frame pacing, text fit and touch behavior still need device review.
 
-Manrope at 800 with tight tracking gives the large headings the broad shapes of the references and is available locally. Inter Tight is a narrower alternative if the Hero needs a heavier weight. Use IBM Plex Mono for technical labels. Check line breaks and tracking on narrow screens before approval.
+## Six scenes
 
-## Scene sequence
+| Destination | Settled content and interaction | Transition |
+| --- | --- | --- |
+| [01 Hero](http://localhost:5173/#hero) | Interactive silver tunnel, name grains and individual floating objects. Work and Explore Work lead to Projects. | The name disintegrates as the camera enters the opening. Grains gather at About's neuron positions. |
+| [02 About](http://localhost:5173/#about) | Left-aligned introduction and a perspective network of glass and graphite neurons. Phrases, individual neurons and Follow the signal drive electrical pulses. | Neurons converge on the Skills grid. The wires follow their endpoints while the camera settles. |
+| [03 Skills](http://localhost:5173/#skills) | Hover, focus or tap one of four categories. Each category has its own signal pattern. The 19 technologies map to 16 visible nodes with distinct targets within each category. | A shared grain field takes the network into the selected project's report layers or waveform. |
+| [04 Projects](http://localhost:5173/#projects) | Filing Intelligence Platform has three report layers and a source-linked answer. SYNAPS has an illustrative signal waveform. View Project opens a keyboard-accessible case study. | The selected shape releases particles into positions sampled from the peninsula. |
+| [05 Education](http://localhost:5173/#education) | A scroll-driven pulse travels from Chennai to Amaravati. The two markers and their matching text highlight each other. Achievements expands on hover or activation. | Map points disperse into the lower silver ribbon. |
+| [06 Contact](http://localhost:5173/#contact) | Email disclosure, mail and clipboard actions, GitHub, LinkedIn, résumé and a flowing silver wave. | Back to start and PJ. return directly to the Hero. Native scrolling can interrupt the return. |
 
-| Scene | Composition and interaction |
-| --- | --- |
-| 01 Hero | Set the two-line name on the left. Place the silver vortex on the right. The supplied floating-object version adds individual glass and metal targets to the simpler vortex study. Keep the name readable as its edge disperses. |
-| 02 About | Two studies show centered copy framed by neurons and left-aligned copy beside a sculptural network. Keep both options open. Animate a cyan signal along connected nodes. |
-| 03 Skills | Pair a compact category list with a glass and graphite node grid. Hover, focus or tap a category to reveal its tools and illuminate the corresponding path. |
-| 04 Projects | Pair the selected project with layered report sheets. Connect an answer to a highlighted passage. Provide the same source relationship in accessible text. |
-| 05 Education | Link an expandable education list to points on a dotted map of southern India. Selecting a verified entry changes the active location. |
-| 06 Contact | Center the invitation and verified links in open space. Sweep a silver particle wave along the bottom and right edge. Include a return to the start. |
+## Rendering and motion
 
-## Rendering and animation
+- `src/scenes/journey.ts` maps one native scroll offset to all six local progress values. Desktop distances are 240, 165, 140, 150, 175 and 105 viewport-height units. Entries overlap the previous scene. Hash targets are settled reading positions. Compact layouts shorten the later intervals.
+- `src/scenes/Hero/heroTimeline.ts` measures the sticky stage, manages fragment navigation and plays the one-time entrance. `src/scenes/domScenes.ts` updates heading reveals, inert state, active navigation and the scene indicator. No scroll smoothing library runs alongside native scrolling.
+- `src/scenes/scene.ts` defines the shared view, input, frame and resource contract. Chapters supply a Three.js scene and normalized screen anchors with positive depth. Their local objects face the same perspective camera. The coordinator owns camera placement and render order.
+- `src/components/effects/vortex/vortexRenderer.ts` owns one WebGL context. `vortexLoop.ts` coalesces scroll, resize and input in a single animation scheduler. The original geometry worker remains responsible for the tunnel buffers.
+- `chapterRuntime.ts` initializes geometry on demand and prepares one nearby chapter in idle time when supported. Visible chapters reuse their buffers on return. The settled report stack and map render on demand. Inactive scenes, hidden tabs and the background behind an open case study suspend updates.
+- `About/networkMorph.ts` assigns the existing neurons to the 4×4 Skills grid without overwriting their source positions. `chapterTransition.ts` reuses one GPU point cloud for later handoffs. Progress drives the shader in either direction. The closing wave, transition and Hero share the active preset during return.
+- Native controls, readable HTML and the two case studies remain available when WebGL is unavailable. Reduced motion uses discrete scenes and still illustrations. The canvas is decorative and never captures gestures.
 
-- Keep headings, links, lists and controls in semantic HTML. Use native scroll and anchor navigation. Stack text above visuals where space is limited.
-- Share one React Three Fiber canvas across scenes. Use Drei for reusable helpers and Three.js buffer geometry with shader uniforms for real-time particles. Lazy-load nearby scenes, dispose unused resources and cap pixel ratio on slower devices.
-- Give interactive meshes independent raycast targets and equivalent keyboard and touch controls. Keep all essential content available without WebGL.
-- Register GSAP ScrollTrigger once. Scope and revert timelines on unmount. Feed scroll progress to camera and shader refs via the render loop. Use Motion for DOM disclosure and focus feedback. Give each animated property a single owner.
-- Respect reduced motion by removing continuous drift and scroll scrubbing. Pause rendering in hidden tabs. Test resizing, keyboard access, touch and WebGL fallback in each UI phase.
+## Performance settings
 
-## Local setup
+Use [the development monitor](http://localhost:5173/?debug=1) to see the current scene, measured frame interval, FPS, preset, draw calls, point count, resolution and allocated geometry and texture counts. Combine the flag with `&quality=low`, `&quality=medium` or `&quality=high` to force a tier. Omit the quality override to restore sustained frame-time sampling and cooldowns.
 
-Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm run build` for type checking and bundling, then `npm run preview` for the production output.
+| Preset | Vortex grains | Strands | DPR cap | SYNAPS grains | Contact grains | Handoff ceiling |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High | 65,600 | 350 | 1.5 | 21,600 | 24,000 | 8,192 |
+| Medium | 35,300 | 180 | 1.25 | 12,400 | 12,000 | 4,096 |
+| Low | 15,120 | 90 | 1 | 6,400 | 6,000 | 2,048 |
 
-The offline cache lacks Fiber, Drei and IBM Plex Mono. With registry access run `npm run setup:remaining` and import `@fontsource/ibm-plex-mono/latin-400.css` in `src/main.tsx`. Recheck the lockfile, peer dependencies and build. The mono stack currently falls back to system fonts.
+Adjust the vortex and adaptive thresholds in `vortexConfig.ts`. Scene-specific controls live in `Skills/network.ts`, `Skills/signals.ts`, `Projects/reports.ts`, `Projects/waveform.ts`, `Education/projection.ts`, `Education/scene.ts` and `Contact/wave.ts`.
+
+## Content and source material
+
+- Keep public information in `src/data/`. Both résumé actions use the owner's approved public link in `contact.ts`. Keep the private PDFs and reference images outside the public bundle.
+- The report demonstration links to [Apple's 2024 Form 10-K, Item 7](https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm). The page textures are procedural illustrations. SYNAPS uses a synthetic waveform. No live retrieval or paid API is required.
+- The coastline is a local crop of [Natural Earth 1:50m Land](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/). The [public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/), data version and original coordinates are documented in `src/assets/geography/peninsula.ts`. Both city markers use the land projection.
+- Preserve the icy silver and graphite palette in `src/styles/index.css`, the shared layout in `src/styles/chapters.css`, local Manrope headings and the existing system monospace fallback. Cyan marks interactive paths, active links and selected points.
