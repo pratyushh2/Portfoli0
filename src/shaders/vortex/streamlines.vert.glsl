@@ -14,4 +14,6 @@ void main() {
   vec4 view = modelViewMatrix * vec4(point, 1.0);
   applyPointer(view, phase / 6.2831853, uLayerResponse.z, 0.0);
   gl_Position = projectionMatrix * view;
+  vec2 screen = vec2(0.5) + vec2(0.5, -0.5) * gl_Position.xy / max(0.08, gl_Position.w);
+  vStrength *= visibility(screen);
 }

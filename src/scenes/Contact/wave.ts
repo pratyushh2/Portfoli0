@@ -1,12 +1,13 @@
 import { MathUtils, SplineCurve, Vector2 } from 'three'
 import { seededRandom } from '../../components/effects/vortex/tunnel'
+import { presets } from '../../components/effects/vortex/vortexConfig'
 import { ramp } from '../journey'
 import type { SceneView } from '../scene'
 
 export const contactBudget = {
-  high: { count: 24_000, size: 1, alpha: 1 },
-  medium: { count: 12_000, size: 1.1, alpha: 1.2 },
-  low: { count: 6_000, size: 1.26, alpha: 1.36 },
+  high: { count: presets.high.contact, size: 1, alpha: 1 },
+  medium: { count: presets.medium.contact, size: 1.1, alpha: 1.18 },
+  low: { count: presets.low.contact, size: 1.24, alpha: 1.32 },
 } as const
 
 export const curveSamples = 64
@@ -22,7 +23,7 @@ const desktopPath = [
 ]
 
 export function waveWidth(view: SceneView) {
-  return Math.min(view.height * 0.12, view.width * (view.mobile ? 0.19 : 0.14))
+  return Math.min(view.height * 0.103, view.width * (view.mobile ? 0.158 : 0.12))
 }
 
 export function sampleCurve(view: SceneView) {
@@ -102,8 +103,8 @@ export function makeGrains() {
       ? Math.round(sample * 20) / 20 + (random() - 0.5) * 0.014 : sample
     const phase = aligned ? Math.round(cross * 20) * 0.42 : cross * 8.4
     const depth = close ? 2.1 + random() * 1.35 : 3.55 + random() * 2.25
-    const size = accent ? 5.8 + random() * 2.8 : close
-      ? 4 + random() ** 2 * 9.4 : 1.4 + random() ** 2.6 * 3.4
+    const size = accent ? 4.6 + random() * 2.3 : close
+      ? 3.4 + random() ** 2 * 5.1 : 1.45 + random() ** 2.6 * 2.7
     coordinates[offset] = travel
     coordinates[offset + 1] = cross
     coordinates[offset + 2] = phase

@@ -1,8 +1,8 @@
 .chapter.chapter-education {
   --chapter-width: 39vw;
-  --entry-size: clamp(1.125rem, min(2.04vw, 3.8svh), 3rem);
-  --education-size: clamp(0.9375rem, min(1.46vw, 2.7svh), 2rem);
-  --entry-gap: min(2.15vw, 3.5svh);
+  --entry-size: clamp(1.25rem, min(2.02vw, 3.65svh), 2rem);
+  --education-size: clamp(1rem, min(1.43vw, 2.55svh), 1.3125rem);
+  --entry-gap: min(1.7vw, 2.65svh);
   --trip: clamp(0, calc((var(--progress, 1) - 0.4) * 4), 1);
   --arrival: clamp(0, calc(1 - abs(var(--progress, 1) - 0.71) * 12), 1);
   --settle: clamp(0, calc((var(--progress, 1) - 0.85) / 0.15), 1);
@@ -33,13 +33,14 @@
 }
 
 .education-entry {
-  margin-top: min(3.4vw, 6svh);
-  color: color-mix(in srgb, var(--color-primary) calc(100% * max(var(--emphasis), var(--settle) * 0.7)), var(--color-secondary));
-  transition: color 160ms;
+  --weight: max(var(--emphasis), var(--settle) * 0.76);
+  margin-top: min(2.6vw, 4.6svh);
+  color: color-mix(in srgb, var(--color-primary) calc(100% * var(--weight)), var(--color-secondary));
 }
 
 .education-entry + .education-entry {
   margin-top: 0;
+  translate: 0 calc(8px * (1 - var(--weight)));
 }
 
 .education-entry + .education-entry::before {
@@ -52,7 +53,7 @@
 }
 
 .education-entry h3 {
-  font: 800 var(--entry-size)/1.19 var(--font-display);
+  font: 760 var(--entry-size)/1.19 var(--font-display);
   letter-spacing: -0.035em;
   margin-bottom: 0.3em;
 }
@@ -62,6 +63,21 @@
   display: block;
   text-align: left;
   position: relative;
+}
+
+.education-entry p {
+  font-weight: 520;
+  letter-spacing: -0.015em;
+}
+
+.education-entry p:last-of-type:not(:only-of-type) {
+  margin-top: 0.38em;
+  font: 500 var(--type-label)/1.5 var(--font-mono);
+}
+
+.education-entry button:is(:hover, :focus-visible),
+.education-achievements button:is(:hover, :focus-visible) {
+  color: var(--color-link);
 }
 
 .education-entry button::after,
@@ -75,7 +91,6 @@
   background: var(--color-accent);
   transform-origin: left;
   transform: scaleX(var(--emphasis, 0));
-  transition: transform 180ms;
 }
 
 .education-achievements {
@@ -94,6 +109,7 @@
   bottom: 0.05em;
   width: 100%;
   height: 2px;
+  transition: transform var(--motion-action) var(--ease-out);
 }
 
 .education-achievements button:is([aria-expanded="true"], :focus-visible)::after {
@@ -105,7 +121,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transform: translateY(0.35em);
-  transition: grid-template-rows 320ms ease, opacity 230ms, transform 300ms;
+  transition: grid-template-rows var(--motion-category) var(--ease-out),
+    opacity var(--motion-action), transform var(--motion-action) var(--ease-out);
 }
 
 #education-results[aria-hidden="false"] {
@@ -116,7 +133,8 @@
 
 #education-results ul {
   overflow: hidden;
-  font-size: max(0.9375rem, 0.84em);
+  font-size: clamp(0.9375rem, 0.86em, 1.125rem);
+  color: var(--color-graphite);
   text-wrap: pretty;
 }
 
@@ -156,14 +174,15 @@
 .education-pin {
   position: absolute;
   white-space: nowrap;
-  font-weight: 800;
+  font-weight: 720;
   letter-spacing: -0.025em;
-  font-size: clamp(0.8125rem, min(1.46vw, 2.7svh), 2rem);
+  font-size: clamp(0.875rem, min(1.25vw, 2.3svh), 1.25rem);
   transform: translate(-1em, -50%);
   line-height: 1.2;
   min-height: clamp(24px, calc(var(--map-h, 30svh) * 0.25), 2.5em);
   padding-inline: 2.1em 0.3em;
-  text-shadow: 0 0 0.3em var(--color-background), 0 0 0.15em var(--color-background);
+  color: color-mix(in srgb, var(--color-link) calc(100% * var(--emphasis)), var(--color-graphite));
+  text-shadow: 0 1px 2px var(--color-background);
 }
 
 .education-pin::before,
@@ -176,15 +195,15 @@
   width: max(8px, 0.58em);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--color-secondary);
+  background: var(--color-deep);
 }
 
 .education-pin::after {
-  background: white;
-  border: max(1px, 0.09em) solid var(--color-accent);
-  box-shadow: 0 0 0.38em 0.18em var(--color-accent), 0 0 1em 0.24em var(--color-accent);
+  background: var(--color-accent);
+  border: max(1px, 0.09em) solid var(--color-link);
+  box-shadow: 0 0 0 0.24em color-mix(in srgb, var(--color-accent) 24%, transparent);
   opacity: var(--emphasis);
-  transition: opacity 150ms;
+  transition: opacity var(--motion-micro);
 }
 
 .education-pin[data-location="Amaravati"]::after {
@@ -227,6 +246,8 @@
     --settle: 1;
     --arrival: 0;
   }
+
+  .education-entry + .education-entry { translate: none; }
 
   .chapter-education *,
   .chapter-education *::after {

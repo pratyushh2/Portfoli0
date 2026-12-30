@@ -1,13 +1,12 @@
 import {
   CylinderGeometry, DoubleSide, ExtrudeGeometry, FrontSide, Group, InstancedMesh,
-  IcosahedronGeometry, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Shape, SphereGeometry, TorusGeometry, Vector3,
+  IcosahedronGeometry, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Shape, SphereGeometry, Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import vertexShader from '../../shaders/vortex/studio.vert.glsl?raw'
 import fragmentShader from '../../shaders/vortex/studio.frag.glsl?raw'
-import { heroConfig } from './heroConfig'
 
-export type Kind = 'cube' | 'ico' | 'network' | 'code' | 'ring' | 'bit'
+export type Kind = 'cube' | 'ico' | 'network' | 'code'
 
 function solid(paths: number[][]) {
   const shapes = paths.map(path => {
@@ -18,7 +17,7 @@ function solid(paths: number[][]) {
     return s
   })
   return new ExtrudeGeometry(shapes, {
-    depth: 0.07, bevelThickness: 0.016, bevelSize: 0.014, bevelSegments: 4,
+    depth: 0.07, bevelThickness: 0.016, bevelSize: 0.014, bevelSegments: 2,
   }).translate(0, 0, -0.035)
 }
 
@@ -48,7 +47,7 @@ function lattice(root: Group, material: ShaderMaterial, neural: boolean) {
   }
 
   const nodes = new InstancedMesh(new SphereGeometry(1, neural ? 16 : 10, neural ? 12 : 8), material, base.length)
-  const rods = new InstancedMesh(new CylinderGeometry(1, 1, 1, 10), material, edges.length)
+  const rods = new InstancedMesh(new CylinderGeometry(1, 1, 1, 7), material, edges.length)
   const pulseMaterial = new MeshBasicMaterial({ color: 0x36d9f2, transparent: true })
   const pulse = new Mesh(new SphereGeometry(0.036, 14, 10), pulseMaterial)
   pulse.visible = false
@@ -103,36 +102,18 @@ function lattice(root: Group, material: ShaderMaterial, neural: boolean) {
   }
 }
 
-export function createSculpture(kind: Kind, phase: number) {
+export function createSculpture(kind: Kind) {
   const root = new Group()
-  const glass = kind === 'cube' ? 1 : kind === 'ring' ? 2 : 0
+  const glass = Number(kind === 'cube')
   const material = new ShaderMaterial({
-    vertexShader, fragmentShader, transparent: true,
+    vertexShader, fragmentShader, transparent: true, forceSinglePass: true,
     side: glass ? DoubleSide : FrontSide, depthWrite: !glass,
     uniforms: { uGlass: { value: glass }, uHighlight: { value: 0 }, uOpacity: { value: 1 } },
   })
-  const digit = new MeshBasicMaterial({ color: 0xedf8ff, transparent: true })
   let animate: ((time: number, hover: number, alpha: number) => void) | undefined
-  if (kind === 'cube') root.add(new Mesh(new RoundedBoxGeometry(0.7, 0.7, 0.7, 3, 0.047), material))
-  if (kind === 'ring') root.add(new Mesh(new TorusGeometry(0.435, 0.059, 20, 80), material))
+  if (kind === 'cube') root.add(new Mesh(new RoundedBoxGeometry(0.7, 0.7, 0.7, 2, 0.047), material))
   if (kind === 'code') root.add(new Mesh(brackets(), material))
   if (kind === 'ico' || kind === 'network') animate = lattice(root, material, kind === 'network')
-  if (kind === 'bit') {
-    const zero = new Mesh(new TorusGeometry(0.405, 0.094, 10, 32), digit)
-    const one = new Mesh(solid([[-0.19, 0.33, 0.02, 0.48, 0.105, 0.48, 0.105, -0.48,
-      -0.07, -0.48, -0.07, 0.26, -0.19, 0.17]]), digit)
-    root.add(zero, one)
-    animate = (time, hover, alpha) => {
-      const cycle = time / (heroConfig.objects.flipSeconds + phase * 0.17) + phase
-      const flip = Math.max(0, (cycle % 1 - 0.91) / 0.09)
-      const bit = Math.floor(cycle + 0.045) % 2
-      zero.visible = bit === 0
-      one.visible = !zero.visible
-      one.scale.x = Math.abs(Math.cos(Math.PI * flip))
-      zero.scale.x = 0.76 * one.scale.x
-      digit.opacity = (0.88 + 0.12 * hover) * alpha
-    }
-  }
 
   return {
     root,
@@ -146,11 +127,10 @@ export function createSculpture(kind: Kind, phase: number) {
         if (node instanceof InstancedMesh) node.dispose()
         if (node instanceof Mesh) {
           node.geometry.dispose()
-          if (node.material !== material && node.material !== digit) node.material.dispose()
+          if (node.material !== material) node.material.dispose()
         }
       })
       material.dispose()
-      digit.dispose()
     },
   }
 }

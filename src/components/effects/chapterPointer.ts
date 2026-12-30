@@ -1,6 +1,6 @@
 import type { ChapterScene, ScenePointer } from '../../scenes/scene'
 
-// One passive listener set for all four chapters. Clicking a DOM control can
+// One passive listener set for the later WebGL chapters. Clicking a DOM control can
 // never also activate the shape behind it. Native touch pans stay with the page.
 export function createChapterPointer(stage: HTMLElement, wake: () => void) {
   const pointer: ScenePointer = { x: 0.5, y: 0.5, vx: 0, vy: 0, speed: 0, inside: false }

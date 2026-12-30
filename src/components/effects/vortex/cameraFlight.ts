@@ -21,13 +21,12 @@ export function createFlight(camera: PerspectiveCamera, center: Vector2) {
     if (progress === lastProgress && settle === lastSettle) return
     lastProgress = progress
     lastSettle = settle
-    const align = ramp(progress, exit.flight, exit.light)
-    const travel = ramp(progress, exit.flight, 1)
+    const travel = ramp(progress, exit.flight, exit.light)
     const depth = exit.cameraDepth * travel + aboutConfig.transition.cameraAdvance * settle
     section = Math.log(Math.max(1, depth / tunnel.entrance)) / Math.log(tunnel.depth / tunnel.entrance)
     centerAt(section, camera.position).multiplyScalar(ramp(depth, 0, 2) * (1 - settle))
     camera.position.z = -depth
-    center.set(home.x + (0.5 - home.x) * align, home.y + (0.5 - home.y) * align)
+    center.set(home.x + (0.5 - home.x) * travel, home.y + (0.5 - home.y) * travel)
 
     // Compensate for the off-axis camera as it follows the bend. The end of
     // the tube stays registered to the shader halo at every scroll position.

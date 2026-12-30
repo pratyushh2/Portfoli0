@@ -23,20 +23,25 @@ export function edgeBetween(from: number, to: number) {
   return from * rows + to % rows
 }
 
-export function layoutSkills(view: SceneView, anchors: Float32Array, nodeStyle: Float32Array) {
+export function skillRegion(view: SceneView) {
   const { width, height, mobile } = view
   const left = mobile ? 0.055 : 0.467
   const right = mobile ? 0.945 : 0.915
   const top = mobile ? view.visualTop : 0.28
   const bottom = mobile ? view.visualBottom : 0.788
   // Use reference proportions in pixels, then fit the whole grid to its region.
-  const spanX = 625.5
-  const spanY = 360
   const scale = Math.max(0, Math.min((right - left) * width / 724,
     (bottom - top) * height / 460, 1.75))
   const centerX = (left + right) / 2
   const centerY = (top + bottom) / 2
+  return { centerX, centerY, scale }
+}
 
+export function layoutSkills(view: SceneView, anchors: Float32Array, nodeStyle: Float32Array) {
+  const { width, height } = view
+  const { centerX, centerY, scale } = skillRegion(view)
+  const spanX = 625.5
+  const spanY = 360
   for (let id = 0; id < nodeCount; id++) {
     const column = Math.floor(id / rows)
     const row = id % rows

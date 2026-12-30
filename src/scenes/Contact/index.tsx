@@ -65,6 +65,7 @@ export function Contact() {
     window.clearTimeout(confirmation.current)
     setStatus('')
     setShowEmail(open => !open)
+    if (!showEmail) section.current?.dispatchEvent(new Event('emailsignal'))
     notifyScene(section.current)
   }
 
@@ -95,7 +96,7 @@ export function Contact() {
     <section ref={section} className="chapter chapter-contact" data-chapter="contact"
       aria-labelledby="contact-title" inert>
       <div className="contact-copy">
-        <h2 id="contact-title" className="chapter-heading">Let's build something.</h2>
+        <h2 id="contact-title" className="chapter-heading">Let's build{' '}<br />something.</h2>
         <div className="contact-email" onKeyDown={event => {
           if (event.key !== 'Escape' || !showEmail) return
           event.stopPropagation()

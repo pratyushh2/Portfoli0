@@ -4,6 +4,15 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    fs: {
+      // Keep the installed Vite defaults as well as local design materials.
+      deny: [
+        '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
+        '**/{references,private,private-documents,documents}/**', '**/*.{pdf,doc,docx,odt}',
+      ],
+    },
+  },
   build: {
     rolldownOptions: {
       output: {

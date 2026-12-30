@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react'
+import { profile } from '../../data/profile'
 import './about.css'
 
 export function About() {
@@ -8,11 +9,9 @@ export function About() {
       <section className="about-copy" aria-labelledby="about-title" inert>
         <h2 id="about-title">About me.</h2>
         <p>
-          I'm Pratyush, a computer science student at VIT-AP focused on{' '}
-          <button type="button" data-signal="layers">generative AI</button> and{' '}
-          <button type="button" data-signal="path">full-stack development</button>.{' '}
-          I build applications that help people explore complex information and{' '}
-          <button type="button" data-signal="reverse">trace answers</button> back to their sources.
+          {profile.about.map(part => 'signal' in part
+            ? <button key={part.signal} type="button" data-signal={part.signal}>{part.text}</button>
+            : part.text)}
         </p>
         <button type="button" data-signal="guided" className="about-action">
           Follow the signal <ArrowUpRight aria-hidden="true" />

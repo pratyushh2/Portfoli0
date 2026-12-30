@@ -1,5 +1,4 @@
 import { heroConfig } from './heroConfig'
-import { aboutConfig } from '../About/aboutConfig'
 import { bindScenes } from '../domScenes'
 import { stackedVisualTop } from '../scene'
 import {
@@ -19,8 +18,8 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
   const role = get('.hero-role')
   const intro = get('.hero-intro')
   const actions = get('.hero-actions')
-  const header = get('.hero-header')
-  const footer = get('.hero-footer')
+  const header = track.querySelector<HTMLElement>('.hero-header')!
+  const footer = track.querySelector<HTMLElement>('.hero-footer')!
   const title = get('.hero-name')
   const copy = get('.hero-copy')
   const dom = bindScenes(hero)
@@ -35,9 +34,9 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
   let attached = false
   let settled = reduced.matches
   let previousFade = -1
-  let previousUI = -1
   let previousWipe = -1
   let previousCopy = -1
+  let fallbackSize: ResizeObserver | undefined
 
   function enter(node: HTMLElement, timing: readonly [number, number], text = false) {
     const from = text
@@ -78,16 +77,9 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
       previousFade = fade
       actions.inert = fade === 1
       role.style.opacity = intro.style.opacity = actions.style.opacity = String(1 - fade)
-      role.style.filter = intro.style.filter = fade > 0 && fade < 1 ? `blur(${fade * 5}px)` : ''
+      role.style.translate = intro.style.translate = fade > 0 && fade < 1 ? `0 ${fade * -9}px` : ''
     }
-    const ui = returning ? 1 : 1 - ramp(progress, 0.08, exit.flight)
-      + ramp(about, 0.1, aboutConfig.scroll.assembly)
-    if (previousUI !== ui) {
-      previousUI = ui
-      header.style.opacity = footer.style.opacity = String(ui)
-      if (header.inert !== (ui === 0)) header.inert = footer.inert = ui === 0
-    }
-    const alpha = returning ? ramp(restart, 0.4, 0.91) : Number(progress < exit.flight)
+    const alpha = returning ? ramp(restart, 0.4, 0.91) : Number(progress < exit.wipeEnd)
     if (alpha !== previousCopy) {
       previousCopy = alpha
       copy.inert = alpha < 0.9
@@ -95,7 +87,7 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
       copy.style.opacity = alpha === 1 ? '' : String(alpha)
       copy.style.translate = alpha && alpha < 1 ? `0 ${(1 - alpha) * 16}px` : ''
     }
-    const wipe = Math.max(0, Math.min(1, (progress - exit.dissolve) / (exit.flight - exit.dissolve)))
+    const wipe = Math.max(0, Math.min(1, (progress - exit.dissolve) / (exit.wipeEnd - exit.dissolve)))
     if (wipe !== previousWipe) {
       previousWipe = wipe
       const front = 110 - 120 * wipe
@@ -129,15 +121,21 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
     const before = window.scrollY
     trackTop = track.getBoundingClientRect().top + before
     origin = trackTop + excess
-    layout = measureJourney(viewport, viewport < 610 || window.innerWidth < 481, reduced.matches || !ready)
+    if (viewport <= 0) return
+    layout = measureJourney(viewport, viewport < 610 || window.innerWidth < 481, reduced.matches || !ready,
+      dom.measure(viewport, hero.offsetWidth || window.innerWidth))
     const mobileTop = stackedVisualTop(viewport)
     hero.style.top = `${-excess}px`
     hero.style.setProperty('--visual-top', `${mobileTop * viewport}px`)
-    track.style.setProperty('--runway', `${layout.distance + window.innerHeight - viewport}px`)
+    // The two product articles occupy real layout space between the sticky
+    // stage and its tail. Only the distance after them needs a spacer.
+    const tail = layout.distance - layout.projectTop - layout.length.projects + window.innerHeight
+    track.style.setProperty('--runway', `${tail}px`)
     dom.resize(layout, excess)
     // Maintain the reading position after a viewport or motion preference change.
     if (prior && !returning && before > previousOrigin
-        && (prior.distance !== layout.distance || previousOrigin !== origin)) {
+        && (prior.distance !== layout.distance || prior.first !== layout.first
+          || prior.unit !== layout.unit || previousOrigin !== origin)) {
       const offset = remapOffset(prior, layout, before - previousOrigin, state.active)
       window.scrollTo({ top: origin + Math.round(offset), behavior: 'instant' })
     }
@@ -186,9 +184,16 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
   function listen() {
     window.addEventListener('resize', resize)
     window.addEventListener('scroll', scroll, { passive: true })
+    if (!ready && !fallbackSize && typeof ResizeObserver !== 'undefined') {
+      fallbackSize = new ResizeObserver(resize)
+      fallbackSize.observe(hero)
+      for (const article of track.querySelectorAll('[data-project]')) fallbackSize.observe(article)
+    }
   }
 
   function detach() {
+    fallbackSize?.disconnect()
+    fallbackSize = undefined
     window.removeEventListener('scroll', scroll)
     window.removeEventListener('resize', resize)
   }
@@ -208,7 +213,7 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
   listen()
   window.addEventListener('hashchange', followHash)
   reduced.addEventListener('change', resize)
-  hero.addEventListener('click', navigate)
+  track.addEventListener('click', navigate)
   return {
     // Once mounted, the shared animation frame owns both DOM and WebGL updates.
     attach() {
@@ -221,6 +226,7 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
       }
     },
     scroll, state, advanceReturn,
+    get products() { return dom.products },
     get returning() { return returning },
     get progress() { return state.hero },
     get aboutProgress() { return state.about },
@@ -239,7 +245,7 @@ export function createHeroTimeline(hero: HTMLElement, canvas: HTMLCanvasElement)
     dispose() {
       detach()
       window.removeEventListener('hashchange', followHash)
-      hero.removeEventListener('click', navigate)
+      track.removeEventListener('click', navigate)
       reduced.removeEventListener('change', resize)
       finishEntrance()
       dom.dispose()

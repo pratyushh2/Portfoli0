@@ -4,7 +4,7 @@ import fragmentShader from '../../shaders/contact/wave.frag.glsl?raw'
 import { screenPoint, type ChapterScene, type SceneContext, type SceneView } from '../scene'
 import { contactBudget, contactCount, curveSamples, makeGrains, nearestWave, restingPoint, sampleCurve, waveWidth } from './wave'
 
-export function createContactScene({ requestFrame }: SceneContext): ChapterScene {
+export function createContactScene({ requestFrame, root }: SceneContext): ChapterScene {
   const scene = new Scene()
   const { coordinates, finish } = makeGrains()
   const count = contactBudget.high.count
@@ -45,6 +45,15 @@ export function createContactScene({ requestFrame }: SceneContext): ChapterScene
   let interactive = false
   let layoutTop = 0
   let quality: SceneView['quality'] = 'high'
+  let emailOrigin = 0.45
+
+  function signal() {
+    if (!interactive) return
+    pulse.set(emailOrigin, 0)
+    requestFrame()
+  }
+
+  root?.addEventListener('emailsignal', signal)
 
   function deactivate() {
     interactive = false
@@ -68,6 +77,7 @@ export function createContactScene({ requestFrame }: SceneContext): ChapterScene
       geometry.setDrawRange(0, preset.count)
       if (viewport.x === view.width && viewport.y === view.height && layoutTop === view.visualTop) return
       const curve = sampleCurve(view)
+      emailOrigin = nearestWave(curve, view.width * 0.5, view.height * 0.84).travel
       uniforms.uCurve.value = curve
       layoutTop = view.visualTop
       viewport.set(view.width, view.height)
@@ -122,6 +132,7 @@ export function createContactScene({ requestFrame }: SceneContext): ChapterScene
     },
     deactivate,
     dispose() {
+      root?.removeEventListener('emailsignal', signal)
       scene.clear()
       geometry.dispose()
       material.dispose()

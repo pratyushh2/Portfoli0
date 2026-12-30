@@ -71,7 +71,7 @@ test('all quality tiers use the same deterministic grain field and cyan is rare'
   const scene = makeScene()
   const [points] = scene.scene.children
   let original
-  for (const [quality, expected] of [['high', 24_000], ['medium', 12_000], ['low', 6_000]]) {
+  for (const [quality, expected] of [['high', 20_000], ['medium', 11_000], ['low', 5_400]]) {
     scene.resize({ ...desktop, quality })
     original ??= scene.anchors
     assert.strictEqual(scene.anchors, original)

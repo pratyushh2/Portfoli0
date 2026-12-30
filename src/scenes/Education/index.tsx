@@ -49,7 +49,11 @@ export function Education() {
   function revealResults() {
     const panel = copy.current
     const section = disclosure.current
-    if (!expanded || !panel || !section) return
+    if (!panel || !section) return
+    if (!expanded) {
+      panel.scrollTop = 0
+      return
+    }
     const overflow = section.offsetTop + section.offsetHeight - panel.clientHeight
     panel.scrollTop = Math.max(panel.scrollTop, Math.min(section.offsetTop, overflow))
   }

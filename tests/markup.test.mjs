@@ -31,6 +31,7 @@ const hooks = registerHooks({
 })
 const { Hero } = await import('../src/scenes/Hero/index.tsx')
 const { contact } = await import('../src/data/contact.ts')
+const { projects, filingExample } = await import('../src/data/projects.ts')
 hooks.deregister()
 const markup = renderToStaticMarkup(createElement(Hero))
 
@@ -52,9 +53,30 @@ test('one decorative canvas accompanies six unique scene anchors and semantic sc
   for (const [, reference] of markup.matchAll(/\b(?:aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)) {
     assert.ok(unique.has(reference), reference)
   }
-  assert.ok(markup.includes('aria-haspopup="dialog"'))
-  assert.ok(markup.includes('<dialog class="project-case" aria-labelledby="case-title"'))
+  assert.doesNotMatch(markup, /<dialog|aria-haspopup="dialog"/)
   assert.ok(markup.includes('data-restart="true"') || markup.includes('data-restart=""'))
+})
+
+test('each article has its own heading, contribution, source links and accessible demonstration', () => {
+  const articles = [...markup.matchAll(/<article [\s\S]*?<\/article>/g)].map(match => match[0])
+  assert.equal(articles.length, 2)
+  for (const [index, project] of projects.entries()) {
+    const article = articles[index]
+    assert.ok(article.includes('data-project="' + project.id + '"'))
+    assert.ok(article.includes('<h3 id="' + project.id + '-title">'))
+    assert.ok(article.includes(project.description))
+    assert.ok(article.includes(project.contribution))
+    assert.ok(article.includes('data-demo='))
+    for (const item of project.stack) assert.ok(article.includes('>' + item + '</li>'))
+    for (const { url, title } of project.links) {
+      assert.ok(article.includes('href="' + url + '"'))
+      assert.ok(article.includes('aria-label="' + title + ' for ' + project.title + '"'))
+    }
+  }
+  assert.ok(articles[0].includes(filingExample.url))
+  assert.ok(articles[0].includes('aria-controls="filing-passage"'))
+  assert.equal(articles[1].match(/type="radio"/g)?.length, 3)
+  assert.ok(articles[1].includes('aria-live="polite"'))
 })
 
 test('the public contact links, Work, home and the two résumé actions use the approved destinations', () => {
@@ -62,6 +84,8 @@ test('the public contact links, Work, home and the two résumé actions use the 
   assert.equal(destinations.filter(href => href === '#projects').length, 2)
   assert.equal(destinations.filter(href => href === '#hero').length, 2)
   assert.ok(destinations.includes('#contact') && destinations.includes('#about'))
+  assert.ok(destinations.includes('#skills') && destinations.includes('#education'))
+  assert.match(markup, /<h2 id="contact-title"[^>]*>Let(?:&#x27;|')s build <br\/>something\.<\/h2>/)
   assert.ok(destinations.includes(contact.github) && destinations.includes(contact.linkedin))
   assert.ok(destinations.includes('mailto:' + contact.email))
   assert.equal(contact.resume, 'https://canva.link/5t76hhen7lmvuw4')

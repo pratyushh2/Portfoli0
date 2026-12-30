@@ -15,7 +15,7 @@ export function Skills() {
   const current = useRef(closedSkills)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointerInList = useRef(false)
-  const lastPointer = useRef<{ x: number; y: number } | null>(null)
+  const pointer = useRef({ x: NaN, y: NaN, changedAt: 0, dismissed: null as SkillCategory | null })
   const pulse = useRef(0)
 
   function commit(next: SkillDisclosure, replay = false) {
@@ -42,7 +42,8 @@ export function Skills() {
     function leave() {
       cancelClose()
       pointerInList.current = false
-      lastPointer.current = null
+      pointer.current.x = NaN
+      pointer.current.dismissed = null
       commit(closedSkills)
       if (section) delete section.dataset.skillsPulse
     }
@@ -52,6 +53,19 @@ export function Skills() {
       section?.removeEventListener('chapterleave', leave)
     }
   }, [])
+
+  // Only scroll a constrained copy column, never the page or the scene track.
+  function keepVisible() {
+    const holder = root.current?.querySelector<HTMLElement>('.chapter-copy')
+    const panel = holder?.querySelector<HTMLElement>('.skills-disclosure[aria-hidden="false"]')
+    if (!holder || !panel || holder.scrollHeight <= holder.clientHeight) return
+    const bottom = panel.offsetTop + panel.offsetHeight
+    if (bottom > holder.scrollTop + holder.clientHeight) holder.scrollTop = bottom - holder.clientHeight
+  }
+
+  useEffect(() => {
+    if (disclosure.open && window.matchMedia('(prefers-reduced-motion: reduce)').matches) keepVisible()
+  }, [disclosure.open])
 
   function closeSoon(list: HTMLElement) {
     cancelClose()
@@ -63,11 +77,16 @@ export function Skills() {
 
   function move(event: PointerEvent<HTMLLIElement>, category: SkillCategory) {
     if (event.pointerType === 'touch' || !event.isPrimary) return
-    const previous = lastPointer.current
+    const previous = pointer.current
     const { clientX: x, clientY: y } = event
-    if (previous?.x === x && previous.y === y) return
-    lastPointer.current = { x, y }
-    if (current.current.focused !== null && current.current.open !== category) return
+    if (previous.dismissed === category) return
+    // Ignore the fractional motion caused by expanding rows crossing a pointer.
+    if (event.timeStamp - previous.changedAt < 360 && Math.abs(x - previous.x) + Math.abs(y - previous.y) < 6) return
+    previous.x = x
+    previous.y = y
+    previous.dismissed = null
+    if (current.current.open === category || current.current.focused !== null) return
+    previous.changedAt = event.timeStamp
     commit(revealCategory(current.current, category))
   }
 
@@ -91,7 +110,8 @@ export function Skills() {
           onPointerLeave={event => {
             if (event.pointerType === 'touch') return
             pointerInList.current = false
-            lastPointer.current = null
+            pointer.current.x = NaN
+            pointer.current.dismissed = null
             closeSoon(event.currentTarget)
           }}
           onBlur={listBlur}
@@ -101,6 +121,7 @@ export function Skills() {
             const button = event.currentTarget.querySelector<HTMLButtonElement>(`#skills-trigger-${current.current.open}`)
             button?.focus()
             cancelClose()
+            pointer.current.dismissed = current.current.open
             commit(closedSkills)
           }}>
           {skillCategories.map(({ id, label, technologies }) => {
@@ -113,19 +134,25 @@ export function Skills() {
                     cancelClose()
                     if (event.currentTarget.matches(':focus-visible')) commit(revealCategory(current.current, id))
                   }}
-                  onClick={() => {
+                  onClick={event => {
                     cancelClose()
+                    pointer.current.dismissed = expanded ? id : null
+                    pointer.current.changedAt = event.timeStamp
                     commit(toggleCategory(current.current, id))
                   }}>
                   <span>{label}</span>
                 </button>
-                <div className="skills-disclosure" id={`skills-technologies-${id}`} inert={!expanded} aria-hidden={!expanded}>
+                <div className="skills-disclosure" id={`skills-technologies-${id}`} inert={!expanded} aria-hidden={!expanded}
+                  onTransitionEnd={event => {
+                    if (expanded && event.target === event.currentTarget) keepVisible()
+                  }}>
                   <div className="skills-disclosure-inner">
                     <ul className="skills-technologies">
                       {technologies.map((technology, index) => (
                         <li className="skills-technology" key={technology} style={{ '--skills-order': index } as CSSProperties}>
                           {index > 0 && <span aria-hidden="true">·</span>}
                           <button type="button" className="skills-technology-button"
+                            aria-pressed={expanded && disclosure.selected === index}
                             data-highlighted={expanded && highlighted === index ? '' : undefined}
                             onPointerEnter={event => {
                               if (event.pointerType !== 'touch') commit(setTechnology(current.current, id, 'hovered', index))
@@ -137,7 +164,10 @@ export function Skills() {
                               commit(setTechnology(state, id, 'focused', index))
                             }}
                             onBlur={() => commit(setTechnology(current.current, id, 'focused', null))}
-                            onClick={() => commit(setTechnology(current.current, id, 'selected', index), true)}>
+                            onClick={() => {
+                              const selected = current.current.selected === index ? null : index
+                              commit(setTechnology(current.current, id, 'selected', selected), selected !== null)
+                            }}>
                             {technology}
                           </button>
                         </li>

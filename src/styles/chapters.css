@@ -7,10 +7,10 @@
   opacity: 0;
   --chapter-top: 16svh;
   --chapter-floor: 89svh;
-  --chapter-width: 36vw;
-  --chapter-row-size: clamp(1.25rem, min(2.4vw, 4.5svh), 3.25rem);
-  --chapter-body-size: clamp(1rem, min(1.7vw, 3.2svh), 2.25rem);
-  --chapter-rule: color-mix(in srgb, var(--color-secondary) 45%, transparent);
+  --chapter-width: 38vw;
+  --chapter-row-size: clamp(1.125rem, min(2.35vw, 4.3svh), 2.25rem);
+  --chapter-body-size: var(--type-body);
+  --chapter-rule: color-mix(in srgb, var(--color-secondary) 33%, transparent);
 }
 
 .chapter[data-active] :is(.chapter-copy, [data-hit]) {
@@ -33,23 +33,14 @@
 
 .chapter-heading {
   margin-left: -0.035em;
-  font: 800 min(7.2vw, 13svh, 9.4rem)/1 var(--font-display);
-  letter-spacing: -0.067em;
-  -webkit-text-stroke: 0.023em;
+  font: 800 var(--text-display)/1.04 var(--font-display);
+  letter-spacing: var(--text-display--letter-spacing);
+  -webkit-text-stroke: 0.015em;
   white-space: nowrap;
 }
 
 .chapter :is(a, button) {
   cursor: pointer;
-}
-
-.hero :is(a, button, [tabindex="0"]):focus-visible {
-  outline: 2px solid #11647c;
-  outline-offset: 3px;
-}
-
-.hero :is(h1, h2)[tabindex="-1"]:focus {
-  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -61,7 +52,7 @@
 
 @media (max-aspect-ratio: 1/1), (max-width: 480px) {
   .chapter {
-    --chapter-top: max(10svh, 3.75rem);
+    --chapter-top: max(10svh, 4.3rem);
     --chapter-floor: var(--visual-top, 57svh);
     --chapter-width: calc(100% - 2 * var(--spacing-gutter));
     --chapter-row-size: clamp(1.125rem, min(5.6vw, 3.2svh), 2rem);

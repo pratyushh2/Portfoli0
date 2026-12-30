@@ -8,23 +8,17 @@ import { ramp } from './heroTimeline'
 
 // Normalized anchors, reference span in CSS pixels at 1672×941, and depth.
 const layout: [Kind, number, number, number, number][] = [
-  ['cube', 0.783, 0.17, 128, 3.8],
-  ['ico', 0.412, 0.407, 130, 3.1],
-  ['network', 0.463, 0.697, 147, 2.65],
-  ['code', 0.735, 0.724, 179, 2.35],
-  ['ring', 0.978, 0.391, 330, 2.05],
-  ['bit', 0.551, 0.085, 25, 4.8],
-  ['bit', 0.52, 0.43, 24, 4.1],
-  ['bit', 0.597, 0.633, 21, 5.4],
-  ['bit', 0.82, 0.56, 24, 3.3],
-  ['bit', 0.854, 0.77, 31, 2.5],
+  ['cube', 0.799, 0.2, 122, 3.8],
+  ['ico', 0.467, 0.407, 123, 3.1],
+  ['network', 0.492, 0.687, 136, 2.65],
+  ['code', 0.763, 0.715, 164, 2.35],
 ]
 
 export function createFloatingObjects(hero: HTMLElement, scene: Scene, camera: PerspectiveCamera) {
   const { objects, entrance, exit } = heroConfig
   const items = layout.map(([kind, x, y, span, depth], i) => {
     const phase = i * 1.79 + 0.25
-    const sculpture = createSculpture(kind, phase)
+    const sculpture = createSculpture(kind)
     scene.add(sculpture.root)
     return { kind, x, y, span, depth, phase, sculpture, origin: new Vector3(),
       visible: false, size: 0, hover: 0, screenX: 0, screenY: 0, hitRadius: 0 }
@@ -68,10 +62,9 @@ export function createFloatingObjects(hero: HTMLElement, scene: Scene, camera: P
         y = copyBottom + free / height * (kind === 'ico' ? 0.62 : 0.3)
         pixels = Math.min(0.125 * width, free * 0.32)
       } else {
-        if (kind === 'ico' || (kind === 'bit' && x === 0.52)) y = row
-        if (kind === 'bit' && width < 950) item.visible = false
+        if (kind === 'ico') y = row
         if (kind === 'network' && width < 950) x = 0.56
-        if ((kind === 'ring' || kind === 'network') && width < 720) item.visible = false
+        if (kind === 'network' && width < 720) item.visible = false
       }
       item.size = pixels * unit * depth
       item.origin.set((x - center.x) * width, (center.y - y) * height, -focal)
@@ -107,8 +100,8 @@ export function createFloatingObjects(hero: HTMLElement, scene: Scene, camera: P
   function update(time: number, delta: number, intro: number, progress: number,
     pointer: Vector4, target: Vector2, inside: boolean) {
     const enter = ramp(intro, ...entrance.objects)
-    const vanish = ramp(progress, exit.flight, exit.light)
-    const fall = ramp(progress, exit.dissolve, exit.light)
+    const vanish = ramp(progress, exit.wipeEnd, exit.flight)
+    const fall = ramp(progress, exit.dissolve, exit.flight)
     interactive = !fall && enter > 0.5 && delta > 0
     if (!inside || !interactive) {
       hovered = undefined
@@ -155,10 +148,6 @@ export function createFloatingObjects(hero: HTMLElement, scene: Scene, camera: P
         rx += 0.43 - tiltY
         ry += -0.52 + tiltX
         rz += 0.41
-      } else if (kind === 'ring') {
-        rx += 1.18 - 0.5 * tiltY
-        ry += 0.02 + 0.5 * tiltX
-        rz += 0.91 + tiltX * 0.3
       } else if (kind === 'ico') {
         ry += 0.11 * time
         rz += 0.32

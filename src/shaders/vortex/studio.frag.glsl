@@ -13,9 +13,9 @@ vec3 studio(vec3 r) {
   sky += vec3(0.46, 0.54, 0.63) * smoothstep(0.58, 0.98, -height);
   float strip = abs(r.x + 0.38 * r.z - 0.18 * r.y);
   float box = abs(height - 0.52) + 0.16 * abs(r.x + 0.3);
-  sky += 1.35 * (1.0 - smoothstep(0.095, 0.17, box));
-  sky += 1.15 * (1.0 - smoothstep(0.025, 0.11, strip));
-  sky += 0.8 * (1.0 - smoothstep(0.016, 0.055, abs(height + 0.39)));
+  sky += 0.61 * (1.0 - smoothstep(0.065, 0.17, box));
+  sky += 0.54 * (1.0 - smoothstep(0.025, 0.11, strip));
+  sky += 0.43 * (1.0 - smoothstep(0.016, 0.055, abs(height + 0.39)));
   return sky;
 }
 
@@ -29,12 +29,9 @@ void main() {
   float alpha = 1.0;
   if (uGlass > 0.0) {
     vec3 refracted = studio(refract(-eye, n, 0.69));
-    float edge = rim;
-    if (uGlass < 1.5) {
-      vec3 a = abs(vLocal);
-      float second = max(min(a.x, a.y), min(max(a.x, a.y), a.z));
-      edge += 0.75 * smoothstep(0.30, 0.341, second);
-    }
+    vec3 a = abs(vLocal);
+    float second = max(min(a.x, a.y), min(max(a.x, a.y), a.z));
+    float edge = rim + 0.75 * smoothstep(0.30, 0.341, second);
     color = mix(refracted * vec3(0.64, 0.8, 1.0), reflection, 0.36 + rim * 0.58);
     color += vec3(0.32, 0.42, 0.55) * edge;
     alpha = clamp(0.16 + 0.23 * reflection.b + edge * 0.67, 0.16, 0.98);

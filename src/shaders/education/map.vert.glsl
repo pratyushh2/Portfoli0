@@ -5,6 +5,8 @@ uniform vec2 uEnd;
 uniform vec3 uPointer;
 uniform float uSpacing;
 uniform float uTravel;
+uniform bool uJourney;
+uniform float uArticleEdge;
 uniform float uSelection;
 uniform float uRatio;
 varying float vAlpha;
@@ -28,6 +30,10 @@ void main() {
 
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   vec2 pixel = (clip.xy / clip.w * vec2(0.5, -0.5) + 0.5) * uSize;
+  // Reveal the coast below the departing SYNAPS copy, even when it wraps.
+  if (uArticleEdge > 0.0) {
+    vAlpha *= smoothstep(uArticleEdge - 0.12, uArticleEdge, pixel.y / uSize.y);
+  }
   // Amaravati sits inland. Quiet the beads directly behind its HTML label.
   float labelHeight = clamp(0.027 * uSize.y, 14.0, 32.0);
   vec2 label = (pixel - uEnd) / labelHeight;
@@ -35,13 +41,22 @@ void main() {
     * (1.0 - smoothstep(0.42, 0.91, abs(label.y)));
   vec2 delta = pixel - uPointer.xy;
   float radius = clamp(8.0 * uSpacing, 36.0, 100.0);
-  float falloff = 1.0 - smoothstep(0.0, radius, length(delta));
-  vec2 push = delta * (0.44 * falloff * uPointer.z);
+  float falloff = uPointer.z > 0.001 ? 1.0 - smoothstep(0.0, radius, length(delta)) : 0.0;
+  vec2 push = delta * (0.38 * falloff * uPointer.z);
+  // Only the beads next to the travelling head lift. The tail is a short
+  // particle cluster, with no stored track or line left on the coast.
+  if (uJourney) {
+    vec2 drift = mix(uStart, uEnd, uTravel) - pixel;
+    float field = 1.0 - smoothstep(0.0, radius * 0.81, length(drift));
+    float passing = 4.0 * uTravel * (1.0 - uTravel);
+    push += field * ((0.12 + 0.15 * passing) * drift + passing * vec2(drift.y, -drift.x) * 0.22);
+    vHighlight = (0.26 + 0.55 * passing) * field;
+  }
   clip.xy += push * vec2(2.0, -2.0) * clip.w / uSize;
 
   if (uSelection >= 0.0) {
     vec2 city = mix(uStart, uEnd, uSelection);
-    vHighlight = 1.0 - smoothstep(0.0, radius * 0.72, distance(city, pixel));
+    vHighlight = max(vHighlight, 1.0 - smoothstep(0.0, radius * 0.72, distance(city, pixel)));
   }
   gl_Position = clip;
   gl_PointSize = max(3.0, 1.06 * uSpacing * aStyle.x * uRatio) * (1.0 + 0.14 * vHighlight);

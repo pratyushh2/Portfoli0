@@ -32,16 +32,21 @@ void main() {
 
   if (uPointer.z > 0.002) {
     vec2 cursor = pixel - uPointer.xy;
-    float distanceToPointer = length(cursor);
-    float influence = uPointer.z * (1.0 - smoothstep(0.0, uRadius, distanceToPointer));
-    float ripple = sin(distanceToPointer * 0.093 - 6.6 * uTime);
-    pixel += influence * (12.0 * ripple * normal + 12.0 * cursor / max(1.0, distanceToPointer) + uVelocity);
+    float d2 = dot(cursor, cursor);
+    if (d2 < uRadius * uRadius) {
+      float distanceToPointer = sqrt(d2);
+      float influence = uPointer.z * (1.0 - smoothstep(0.0, uRadius, distanceToPointer));
+      float ripple = sin(distanceToPointer * 0.085 - 5.2 * uTime);
+      pixel += influence * (9.0 * ripple * normal + 11.0 * cursor / max(1.0, distanceToPointer) + uVelocity);
+    }
   }
   float pulse = 0.0;
   if (uPulse.y < 1.28) {
     float front = (abs(t - uPulse.x) - uPulse.y * 0.61) / 0.041;
-    pulse = exp(-front * front) * smoothstep(0.0, 0.085, uPulse.y) * (1.0 - smoothstep(0.22, 1.28, uPulse.y));
-    pixel += normal * (pulse * 27.0) * cos(aWave.y * 3.2 - front * 1.5);
+    if (abs(front) < 2.6) {
+      pulse = exp(-front * front) * smoothstep(0.0, 0.085, uPulse.y) * (1.0 - smoothstep(0.22, 1.28, uPulse.y));
+      pixel += normal * (pulse * min(19.0, 0.32 * uWidth)) * cos(aWave.y * 3.2 - front * 1.5);
+    }
   }
 
   float depth = aWave.w;

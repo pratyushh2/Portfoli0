@@ -5,11 +5,31 @@ import { seededRandom } from './vortex/tunnel'
 import { presets, vortexConfig, type Preset } from './vortex/vortexConfig'
 import { ramp } from '../../scenes/journey'
 import { contactCount } from '../../scenes/Contact/wave'
-import type { SceneView } from '../../scenes/scene'
+import type { ProductBounds, SceneView } from '../../scenes/scene'
 import vertexShader from '../../shaders/journey/grains.vert.glsl?raw'
 import fragmentShader from '../../shaders/journey/grains.frag.glsl?raw'
 
-export const handoffBudget = { high: 8192, medium: 4096, low: 2048 }
+export const handoffBudget = {
+  high: presets.high.handoff, medium: presets.medium.handoff, low: presets.low.handoff,
+}
+
+// Each demonstration is ordinary HTML. The transition only needs a sparse
+// outline of the text rows or the selected signal, relative to the article.
+// A single scroll uniform carries those cached landmarks with the document.
+export function productAnchors(box: ProductBounds, signal: boolean) {
+  const points = new Float32Array(3 * 384)
+  const random = seededRandom(signal ? 910 : 803)
+  for (let i = 0; i < points.length; i += 3) {
+    const x = random()
+    const y = signal
+      ? 0.32 + 0.105 * Math.sin(x * 56) + 0.045 * Math.sin(x * 133) + (random() - 0.5) * 0.04
+      : 0.18 + 0.049 * Math.floor(random() * 13)
+    points[i] = box.x + (0.06 + x * 0.88) * box.width
+    points[i + 1] = box.y + y * box.height
+    points[i + 2] = 4.25
+  }
+  return points
+}
 
 export function returnHandoffCount(budget: number, t: number) {
   return Math.round(budget * (1 - ramp(t, 0.65, 0.985)))
@@ -54,7 +74,7 @@ export function createChapterTransition() {
   geometry.setAttribute('aSeed', new BufferAttribute(noise, 3))
   const uniforms = {
     uBlend: { value: 0 }, uLens: { value: new Vector3() }, uRatio: { value: 1 },
-    uReturn: { value: 0 },
+    uReturn: { value: 0 }, uSourceY: { value: 0 }, uTargetY: { value: 0 },
     uShade: { value: new Color(vortexConfig.colors.deep) },
     uIce: { value: new Color(vortexConfig.colors.ice) },
     uCyan: { value: new Color('#36d9f2') },
@@ -67,7 +87,7 @@ export function createChapterTransition() {
   scene.add(grains)
   let source: Float32Array | undefined
   let target: Float32Array | undefined
-  let count = budget
+  let count: number = budget
 
   // A scroll event only changes uBlend. Upload endpoints once per new pair,
   // even when the visitor stops or changes direction halfway through a morph.
@@ -76,6 +96,8 @@ export function createChapterTransition() {
       const index = Math.floor(noise[3 * i + channel]! * (cloud.length / 3)) * 3
       attribute.setXYZ(i, cloud[index]!, cloud[index + 1]!, cloud[index + 2]!)
     }
+    attribute.clearUpdateRanges()
+    attribute.addUpdateRange(0, count * 3)
     attribute.needsUpdate = true
   }
 
@@ -88,7 +110,7 @@ export function createChapterTransition() {
       uniforms.uLens.value.set(view.width, view.height, view.focal)
       uniforms.uRatio.value = view.ratio * (count === budget ? 1 : 1.2)
     },
-    update(from: Float32Array, to: Float32Array, t: number, restart: boolean) {
+    update(from: Float32Array, to: Float32Array, t: number, restart: boolean, sourceY = 0, targetY = 0) {
       if (t <= 0.015 || t >= 0.985 || !from.length || !to.length) return false
       if (source !== from) sample(starts, from, 0)
       if (target !== to) sample(ends, to, 1)
@@ -97,6 +119,8 @@ export function createChapterTransition() {
       geometry.setDrawRange(0, restart ? returnHandoffCount(count, t) : count)
       uniforms.uBlend.value = t
       uniforms.uReturn.value = Number(restart)
+      uniforms.uSourceY.value = sourceY
+      uniforms.uTargetY.value = targetY
       return true
     },
     dispose() {

@@ -12,7 +12,6 @@ varying vec4 vGrain;
 varying vec3 vStreak;
 uniform float uStreak;
 uniform float uSection;
-uniform float uAssembly;
 uniform vec3 uTargets[NODE_CAPACITY];
 uniform int uNodeCount;
 
@@ -35,9 +34,16 @@ void main() {
   float fade = smoothstep(0.0, mix(0.045, 0.13, foreground), age)
              * (1.0 - smoothstep(mix(0.98, 0.82, foreground), 1.0, age));
 
-  vec3 point = pathAt(int(aTravel.x), t);
   // Only morphing grains can re-enter the frustum from behind the camera.
   bool collecting = uAssembly > 0.0 && aFlow.z > 0.93 && foreground < 0.5;
+  // A conservative depth margin accounts for the tunnel's displaced walls.
+  // During flight most near grains can leave before any texture reads.
+  if (fade <= 0.001 || (!collecting && foreground < 0.5 && t + 0.22 < uSection)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
+  vec3 point = pathAt(int(aTravel.x), t);
   float z = point.z + aOffset.z + modelViewMatrix[3].z;
   if (!collecting && z > (foreground > 0.0 ? 0.34 : 0.0)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -72,10 +78,24 @@ void main() {
     vec3 bend = vec3(sin(phase), cos(phase), -0.52) * (0.42 + 0.85 * aGrain.y);
     view.xyz = mix(view.xyz, target, gather) + arc * bend;
   }
+  gl_Position = projectionMatrix * view;
+  vec2 screen = vec2(0.5) + vec2(0.5, -0.5) * gl_Position.xy / max(0.08, gl_Position.w);
+  if (any(greaterThan(abs(screen - 0.5), vec2(0.58)))) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
+  float cover = visibility(screen);
+  if (cover < 0.001) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
   float depth = max(0.1, -view.z);
   float size = aGrain.x * (1.0 - 0.34 * distant) * (1.0 - 0.1 * foreground);
   size *= mix(uGrainScale, 1.0, foreground);
-  float diameter = min(uMaxDiameter, size * pow(3.25 / depth, 0.74)) * uPointScale;
+  float perspectiveSize = 3.25 / depth;
+  float diameter = min(uMaxDiameter, size * sqrt(perspectiveSize * sqrt(perspectiveSize))) * uPointScale;
   float softness = max(aGrain.w, 0.56 * (1.0 - smoothstep(1.4, 2.6, depth)));
   // Cover tiny grains with a fractional pixel's energy instead of letting them flicker.
   float light = 0.93 + 0.09 * smoothstep(0.15, 0.76, t) + 0.065 * sin(phase + drift - 10.0 * t);
@@ -86,9 +106,14 @@ void main() {
   energy = mix(energy, fade * 1.6 * smoothstep(0.12, 0.65, depth), gather);
   brightness = mix(brightness, 1.0, smoothstep(0.0, 0.6, uAssembly));
   float baseSize = max(2.5, 1.7 * diameter) + 2.4 * gather * uPointScale;
-  float stretch = 1.0 + uStreak * uFlight * (1.0 - 0.8 * uLight) * (1.0 - smoothstep(0.4, 4.0, depth));
-  vStreak = vec3(normalize(view.xy * vec2(1.0, -1.0) + vec2(0.00001)), stretch);
-  gl_PointSize = baseSize * stretch;
+  vStreak = vec3(0.0, 0.0, 1.0);
+  if (uFlight > 0.0 && depth < 4.0) {
+    vStreak.xy = normalize(view.xy * vec2(1.0, -1.0) + vec2(0.00001));
+    vStreak.z += uStreak * uFlight * (1.0 - 0.8 * uLight) * (1.0 - smoothstep(0.4, 4.0, depth));
+  }
+  // Visibility is effectively constant across a grain. Evaluating it here
+  // removes two sine waves and a chain of falloffs per covered fragment.
+  energy *= sqrt(cover * sqrt(cover)) * mix(1.0, 0.32 + 0.68 * smoothstep(0.35, 0.85, screen.y), softness);
+  gl_PointSize = min(42.0, baseSize * vStreak.z);
   vGrain = vec4(energy * aGrain.y, brightness, softness, 1.0 / baseSize);
-  gl_Position = projectionMatrix * view;
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, Scene } from 'three'
 import './modules.mjs'
 
-const { chapterIds } = await import('../src/scenes/scene.ts')
+const { webglChapters: chapterIds } = await import('../src/scenes/scene.ts')
 const { createJourneyState, measureJourney, sampleJourney, sampleReturn } = await import('../src/scenes/journey.ts')
 const { createChapterRuntime } = await import('../src/components/effects/chapterRuntime.ts')
 const { startVortexLoop } = await import('../src/components/effects/vortex/vortexLoop.ts')
@@ -15,9 +15,8 @@ class Surface extends EventTarget {
   dataset = {}
   style = { setProperty() {}, removeProperty() {} }
   classList = { add() {}, remove() {}, toggle() {} }
-  modal = false
   querySelectorAll() { return [] }
-  querySelector(selector) { return selector === 'dialog[open]' ? this.modal : this }
+  querySelector() { return this }
   toggleAttribute() {}
   getBoundingClientRect() { return { left: 24, top: -12, width: view.width, height: view.height } }
   event(type, x = 0.7, y = 0.5, more = {}) {
@@ -31,7 +30,6 @@ class Surface extends EventTarget {
 function createHarness(t, factories) {
   const stage = new Surface()
   const passes = []
-  const suspend = []
   const idle = new Map()
   let frames = 0
   let task = 0
@@ -42,10 +40,7 @@ function createHarness(t, factories) {
   globalThis.document = { hidden: false, createElement: () => ({ getContext() { return null } }) }
   const network = { setHandoff() {} }
   const camera = new PerspectiveCamera(53.13, view.width / view.height, 0.08, 48)
-  const runtime = createChapterRuntime(stage, camera, () => frames++, value => {
-    suspend.push(value)
-    if (value) runtime.pause()
-  }, factories)
+  const runtime = createChapterRuntime(stage, camera, () => frames++, undefined, factories)
   const renderer = {
     render(scene, lens) {
       assert.equal(lens, camera)
@@ -69,7 +64,7 @@ function createHarness(t, factories) {
     delete globalThis.window
     delete globalThis.document
   })
-  return { runtime, run, stage, state, camera, suspend, idle, frames: () => frames }
+  return { runtime, run, stage, state, camera, idle, frames: () => frames }
 }
 
 test('only neighbouring scenes update, even under skipped and reversed scroll positions', t => {
@@ -108,6 +103,13 @@ test('only neighbouring scenes update, even under skipped and reversed scroll po
     const passes = run(layout.anchor[id])
     assert.equal(camera.position.x, 0)
     assert.equal(camera.position.y, 0)
+    if (id === 'projects') {
+      assert.equal(passes.length, 0)
+      assert.deepEqual(inputs, [])
+      stage.event('click', 0.25, 0.75, { pointerType: 'touch' })
+      assert.deepEqual(events, [])
+      continue
+    }
     assert.equal(passes.length, 1)
     assert.equal(passes[0].name, id)
     assert.deepEqual(events.splice(0), [id])
@@ -116,15 +118,15 @@ test('only neighbouring scenes update, even under skipped and reversed scroll po
     stage.event('click', 0.25, 0.75, { pointerType: 'touch' })
     assert.deepEqual(events.splice(0), [[id, 0.25, 0.75]])
   }
-  const overlap = layout.start.education + 0.1 * layout.length.education
-  assert.deepEqual(run(overlap).map(scene => scene.name), ['projects', 'education', ''])
-  assert.deepEqual(events.splice(0), ['projects', 'education'])
+  const overlap = layout.start.education + 0.22 * layout.length.education
+  assert.deepEqual(run(overlap).map(scene => scene.name), ['education', ''])
+  assert.deepEqual(events.splice(0), ['education'])
   assert.deepEqual(inputs, [])
   stage.event('click')
   assert.deepEqual(events, [])
   run(layout.anchor.contact)
   assert.deepEqual(run(0.4, false, true).map(scene => scene.name), ['contact', ''])
-  assert.deepEqual(builds, { skills: 1, projects: 1, education: 1, contact: 1 })
+  assert.deepEqual(builds, { skills: 1, education: 1, contact: 1 })
   runtime.dispose()
   assert.deepEqual(disposals, builds)
   assert.equal(idle.size, 0)
@@ -135,7 +137,7 @@ test('only neighbouring scenes update, even under skipped and reversed scroll po
 })
 
 test('actual chapter objects idle when settled, wake for input, reuse geometry and dispose after repeated visits', t => {
-  const { runtime, stage, run, state, frames, suspend } = createHarness(t)
+  const { runtime, stage, run, state, frames } = createHarness(t)
   const cached = new Map()
   for (const id of chapterIds) {
     const [scene] = run(layout.anchor[id])
@@ -156,7 +158,7 @@ test('actual chapter objects idle when settled, wake for input, reuse geometry a
       assert.equal(run(layout.anchor[id])[0], cached.get(id))
     }
   }
-  for (const id of ['education', 'projects']) {
+  for (const id of ['education']) {
     run(layout.anchor[id])
     const before = frames()
     stage.event('pointermove', 0.72, 0.56)
@@ -167,24 +169,13 @@ test('actual chapter objects idle when settled, wake for input, reuse geometry a
     for (let i = 0; i < 90; i++) run(layout.anchor[id])
     assert.equal(runtime.needsAnimation(state), false)
   }
-  stage.dataset.project = 'synaps'
-  stage.event('scenechange')
-  for (let i = 0; i < 48; i++) run(layout.anchor.projects)
-  assert.equal(runtime.needsAnimation(state), true)
-  const gallery = cached.get('projects')
-  assert.equal(gallery.children.find(mesh => mesh.isPoints).visible, true)
-  assert.equal(gallery.children.filter(mesh => mesh.isMesh && mesh.visible).length, 0)
-  stage.modal = true
-  stage.event('scenechange')
-  stage.event('scenechange')
-  assert.deepEqual(suspend, [true])
+  assert.deepEqual(run(layout.anchor.projects), [])
   const before = frames()
   stage.event('pointermove')
+  stage.event('click')
   assert.equal(frames(), before)
-  stage.modal = false
   stage.event('scenechange')
-  assert.deepEqual(suspend, [true, false])
-  assert.ok(frames() > before)
+  assert.equal(frames(), before + 1)
   run(layout.anchor.projects, true)
   assert.equal(runtime.needsAnimation(state), false)
   runtime.dispose()
@@ -223,31 +214,42 @@ test('each chapter shader receives its declared attributes, uniforms and matchin
   }
   for (const id of chapterIds) {
     const [scene] = run(layout.anchor[id])
+    const prior = shaders.size
     scene.traverse(validate)
+    // The travel star and map share one point buffer and one shader.
+    assert.equal(shaders.size - prior, id === 'skills' ? 3 : 1, id)
   }
   for (const pass of run(layout.start.education + 0.1 * layout.length.education)) pass.traverse(validate)
-  assert.equal(shaders.size, 14)
+  assert.equal(shaders.size, 6, 'includes the shared handoff shader')
 })
 
-test('the citation connector responds to preview, persistent pinning and dismissal', t => {
-  const { run, stage } = createHarness(t)
-  const projects = run(layout.anchor.projects, true)[0]
-  const connector = projects.children.find(item => item.isLine && !item.isLineSegments)
-  assert.equal(connector.visible, false)
-  stage.dataset.preview = '0'
-  run(layout.anchor.projects, true)
-  assert.equal(connector.visible, true)
-  assert.equal(connector.material.opacity, 1)
-  stage.dataset.preview = '-1'
-  stage.dataset.pinned = '0'
-  run(layout.anchor.projects, true)
-  assert.equal(connector.visible, true)
-  stage.dataset.pinned = '-1'
-  run(layout.anchor.projects, true)
-  assert.equal(connector.visible, false)
+test('the same transition cloud follows both document offsets and stays idle during project reading', t => {
+  const { run, state, runtime } = createHarness(t)
+  const first = run(layout.start.projects + layout.projectEntry * 0.52).at(-1)
+  const bridge = first.children[0]
+  const { uTargetY, uSourceY } = bridge.material.uniforms
+  assert.equal(uTargetY.value, state.firstTop)
+  const geometry = bridge.geometry
+  const startVersion = geometry.attributes.position.version
+  const endVersion = geometry.attributes.aTarget.version
+  for (const t of [0.67, 0.5, 0.33, 0.57]) {
+    assert.equal(run(layout.start.projects + layout.projectEntry * t).at(-1), first)
+    assert.equal(uTargetY.value, state.firstTop)
+    assert.equal(geometry.attributes.position.version, startVersion)
+    assert.equal(geometry.attributes.aTarget.version, endVersion)
+  }
+  for (const y of [layout.anchor.projects, layout.projectTop + layout.first, layout.start.education]) {
+    assert.deepEqual(run(y), [])
+    assert.equal(runtime.needsAnimation(state), false)
+  }
+  const last = run(layout.start.education + layout.length.education * 0.22).at(-1)
+  assert.equal(last, first)
+  assert.equal(uSourceY.value, state.secondTop)
+  assert.equal(uTargetY.value, 0)
+  assert.equal(last.children[0].geometry, geometry)
 })
 
-test('one scheduler resumes motion on input, stops when settled and sleeps through modals and context loss', t => {
+test('one scheduler resumes motion on input, stops when settled and sleeps through suspension and context loss', t => {
   const media = Object.assign(new EventTarget(), { matches: false })
   const stage = new Surface()
   let inView

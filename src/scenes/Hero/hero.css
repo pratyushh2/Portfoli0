@@ -1,7 +1,47 @@
+.hero-track {
+  --layer-interface: 4;
+  position: relative;
+  overflow-anchor: none;
+}
+
 .hero-track::after {
   content: '';
   display: block;
   height: var(--runway, 0);
+}
+
+.hero-track > .projects {
+  position: relative;
+  z-index: 2;
+  margin-block-start: 400svh;
+}
+
+.hero-track > .projects[inert] {
+  pointer-events: none;
+}
+
+.scene-anchor {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.scene-skip {
+  position: fixed;
+  top: 0.75rem;
+  left: var(--spacing-gutter);
+  padding: 0.7rem 1rem;
+  background: var(--color-background-light);
+  color: var(--color-link);
+  font-weight: 700;
+  z-index: 5;
+}
+
+.scene-skip:not(:focus-visible) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 .hero {
@@ -9,15 +49,13 @@
   --layer-vortex: 1;
   --layer-objects: 2;
   --layer-type: 3;
-  --layer-interface: 4;
   position: sticky;
   top: 0;
   isolation: isolate;
   display: grid;
-  grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100svh;
-  padding: 3svh var(--spacing-gutter) 4.5svh;
+  padding: max(15svh, 5rem) var(--spacing-gutter) max(8svh, 2.5rem);
   overflow-x: clip;
 }
 
@@ -26,9 +64,8 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 76% 45%, #f6fbff 0%, transparent 38%),
-    linear-gradient(125deg, var(--color-background) 25%, var(--color-background-secondary));
+  background: linear-gradient(118deg, var(--color-background) 30%,
+    color-mix(in srgb, var(--color-background-secondary) 60%, var(--color-background)));
 }
 
 .hero-vortex {
@@ -56,6 +93,9 @@
 
 .hero-header,
 .hero-footer {
+  position: fixed;
+  inset-inline: 0;
+  padding-inline: var(--spacing-gutter);
   z-index: var(--layer-interface);
   display: flex;
   justify-content: space-between;
@@ -63,8 +103,18 @@
 }
 
 .hero-header {
-  min-height: max(12svh, 5.5vw);
-  align-items: flex-start;
+  top: 0;
+  padding-block: max(2.6svh, env(safe-area-inset-top), 0.8rem) 1rem;
+  align-items: center;
+}
+
+/* Only protect the fixed labels as the two tall articles pass beneath. */
+.hero-track[data-reading] .hero-header {
+  background: linear-gradient(var(--color-background) 66%, transparent);
+}
+
+.hero-track[data-reading] .hero-footer {
+  background: linear-gradient(transparent, var(--color-background) 35%);
 }
 
 .hero-mark {
@@ -77,10 +127,31 @@
 .hero-header nav {
   display: flex;
   gap: clamp(1rem, 2.75vw, 4rem);
-  padding-top: 0.2em;
-  font-size: clamp(0.875rem, 1.45vw, 2rem);
+  font-size: clamp(0.875rem, 1.35vw, 1.375rem);
   font-weight: 650;
   letter-spacing: -0.025em;
+}
+
+.hero-header nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.hero-header nav a::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% + 0.8em) 0 auto;
+  height: 2px;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--motion-action) var(--ease-out);
+}
+
+.hero-header nav a:is([aria-current], :hover, :focus-visible)::after {
+  transform: scaleX(1);
 }
 
 .hero-copy {
@@ -141,6 +212,11 @@
   align-items: center;
 }
 
+.hero-footer [data-restart] {
+  min-height: 44px;
+  margin-block: calc((1em - 44px) / 2);
+}
+
 .hero-actions {
   gap: 1.45em;
   margin-top: 1.7em;
@@ -162,17 +238,33 @@
   padding: 0.55em 1.2em;
 }
 
-.hero svg {
+.hero svg, .hero-footer svg {
   width: 1em;
   height: 1em;
   stroke-width: 2.4;
 }
 
 .hero-footer {
-  padding-top: 2rem;
+  bottom: 0;
+  align-items: center;
+  color: var(--color-graphite);
+  padding-block: 1.2rem max(3.25svh, 1rem, env(safe-area-inset-bottom));
   font-family: var(--font-mono);
-  font-size: clamp(0.75rem, 1.42vw, 1.875rem);
-  font-weight: 600;
+  font-size: var(--type-label);
+  font-weight: 500;
+}
+
+.hero-footer [data-progress] {
+  width: clamp(3rem, 6vw, 6rem);
+  height: 2px;
+  background: color-mix(in srgb, var(--color-silver) 60%, transparent);
+}
+
+.hero-footer [data-progress] i {
+  background: var(--color-deep);
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
 }
 
 .hero-footer :is(span,a) {
@@ -193,15 +285,16 @@
   pointer-events: none;
 }
 
-.hero-footer span {
-  pointer-events: auto;
+.hero-actions svg, .hero-footer svg {
+  transition: translate var(--motion-action) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-actions a:is(:hover, :focus-visible) svg { translate: 0.12em -0.12em; }
+  .hero-footer a:is(:hover, :focus-visible) svg { translate: 0 -0.22em; }
 }
 
 @media (max-aspect-ratio: 1/1), (max-width: 480px) {
-  .hero-header {
-    min-height: max(12svh, 4rem);
-  }
-
   .hero-name {
     font-size: min(17vw, 20svh, 11rem);
     line-height: 0.84;
@@ -214,7 +307,7 @@
 
   .hero-intro {
     margin-top: 0.8em;
-    font-size: 4.65vw;
+    font-size: clamp(0.9375rem, 4.65vw, 1.55rem);
     line-height: 1.3;
   }
 
@@ -230,4 +323,18 @@
   .hero-footer {
     font-size: max(0.75rem, 3vw);
   }
+}
+
+@media (max-height: 580px) and (min-aspect-ratio: 1/1) {
+  .hero { padding-block: max(13svh, 3.1rem) 2.5rem; }
+  .hero-header { padding-block: 0.3rem 0.72rem; }
+  .hero-footer { padding-block: 0.6rem 0.75rem; }
+  .hero-name { font-size: min(11.5vw, 19svh); }
+  .hero-role { font-size: min(3.1vw, 5svh); }
+  .hero-actions { margin-top: 1em; }
+  .hero-intro { font-size: clamp(0.875rem, 1.95vw, 1rem); }
+}
+
+@media (max-width: 380px) {
+  .hero-header nav { gap: 0.85rem; }
 }

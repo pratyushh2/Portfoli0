@@ -1,4 +1,4 @@
-import { chapterIds, type ChapterId, type SceneId } from './scene'
+import { webglChapters, type ChapterId, type ProductBounds, type SceneId } from './scene'
 import {
   aboutInteractive, chapterInteractive, ramp, sceneIds,
   type JourneyLayout, type JourneyState,
@@ -7,15 +7,20 @@ import { aboutConfig } from './About/aboutConfig'
 
 export function bindScenes(stage: HTMLElement) {
   const track = stage.parentElement!
-  const get = (selector: string) => stage.querySelector<HTMLElement>(selector)!
+  const get = (selector: string) => track.querySelector<HTMLElement>(selector)!
   const markers = sceneIds.map(id => track.querySelector<HTMLElement>('#' + id)!)
-  const chapters = chapterIds.map(id => {
+  const chapters = webglChapters.map(id => {
     const root = get(`[data-chapter="${id}"]`)
     const copy = root.querySelector<HTMLElement>('.chapter-copy')
     return { id, root, copy, opacity: -1, progress: -1, enabled: false }
   })
-  const navigation = Array.from(stage.querySelectorAll<HTMLAnchorElement>('.hero-header nav a'))
-  const counter = get('[data-scene]')
+  const navigation = Array.from(track.querySelectorAll<HTMLAnchorElement>('.hero-header nav a'))
+  const projects = get('[data-chapter="projects"]')
+  const filing = get('[data-project="filing"]')
+  const synaps = get('[data-project="synaps"]')
+  const progress = get('[data-progress]')
+  const line = get('[data-progress] i')
+  const counter = get('.hero-footer [data-scene]')
   const cue = get('[data-scroll-cue]')
   const restart = get('[data-restart]')
   const about = get('.about-copy')
@@ -29,8 +34,30 @@ export function bindScenes(stage: HTMLElement) {
   let lastExit = -1
   let lines = 1
   let focusTarget: SceneId | undefined
+  let products: readonly [ProductBounds, ProductBounds]
+  let firstProgress = -1
+  let secondProgress = -1
+  let discrete = false
+  let reading: boolean | undefined
+  let previousShift = 0
+  let exitProgress = -1
+
+  function measure(height: number, width: number) {
+    // The relative offset excludes entrance transforms. Layout is sampled only
+    // on size or font changes, never from the scroll handler.
+    function bounds(article: HTMLElement): ProductBounds {
+      const demo = article.querySelector<HTMLElement>('[data-demo]')!
+      return { x: demo.offsetLeft / width, y: demo.offsetTop / height,
+        width: demo.offsetWidth / width, height: demo.offsetHeight / height }
+    }
+    products = [bounds(filing), bounds(synaps)]
+    return [filing.offsetHeight, synaps.offsetHeight] as const
+  }
 
   function resize(layout: JourneyLayout, excess: number) {
+    projects.style.marginTop = (layout.projectTop - layout.unit) + 'px'
+    discrete = layout.discrete
+    firstProgress = secondProgress = -1
     for (let index = 0; index < markers.length; index++) {
       const id = sceneIds[index]!
       markers[index]!.style.top = (id === 'hero' ? 0 : excess + layout.anchor[id]) + 'px'
@@ -51,7 +78,7 @@ export function bindScenes(stage: HTMLElement) {
     about.style.visibility = visible ? 'visible' : 'hidden'
     about.inert = !aboutInteractive(state)
     about.style.opacity = String(1 - fade)
-    about.style.filter = fade > 0 && fade < 1 ? `blur(${fade * 7}px)` : ''
+    about.style.translate = fade > 0 && fade < 1 ? `0 ${-12 * fade}px` : ''
     ice.style.opacity = String(ramp(p, 0, timing.assembly) * (1 - exit))
     if (!visible || !revealChanged) return
     const headingFade = ramp(p, ...timing.heading)
@@ -79,18 +106,53 @@ export function bindScenes(stage: HTMLElement) {
   function setActive(id: SceneId) {
     if (active === id) return
     active = id
-    stage.dataset.scene = id
+    track.dataset.scene = stage.dataset.scene = id
     for (const link of navigation) {
       if (link.hash === '#' + id) link.setAttribute('aria-current', 'location')
       else link.removeAttribute('aria-current')
     }
     counter.textContent = '0' + (sceneIds.indexOf(id) + 1) + ' / 06'
-    cue.hidden = id === 'contact'
-    restart.hidden = !cue.hidden
+    cue.hidden = id !== 'hero'
+    restart.hidden = id !== 'contact'
+    progress.hidden = id === 'hero' || id === 'contact'
+  }
+
+  function paintProjects(state: JourneyState) {
+    const visible = state.firstTop < 0.9 && state.projectBottom > 0.08 && !state.returnProgress
+    if (visible !== reading) {
+      reading = visible
+      projects.inert = !visible
+      projects.toggleAttribute('data-active', visible)
+      track.toggleAttribute('data-reading', visible)
+    }
+    if (!visible) return
+    const exit = discrete ? 0 : ramp(state.education.enter, 0.53, 0.91)
+    if (exitProgress !== exit) {
+      synaps.style.setProperty('--demo-exit', String(exit))
+      exitProgress = exit
+    }
+    // An illustration may be below its copy on narrow screens. Each reveal
+    // follows its own top edge. Project text and links remain fully readable.
+    const first = discrete ? 1 : ramp(1 - state.firstTop - products[0].y, 0, Math.min(0.9, products[0].height + 0.08))
+    const second = discrete ? 1 : ramp(1 - state.secondTop - products[1].y, 0, Math.min(0.9, products[1].height + 0.08))
+    if (firstProgress !== first) {
+      filing.style.setProperty('--project-01', String(first))
+      firstProgress = first
+    }
+    if (secondProgress !== second) {
+      synaps.style.setProperty('--project-02', String(second))
+      secondProgress = second
+    }
   }
 
   function paint(state: JourneyState) {
+    if (previousShift !== state.stageShift) {
+      previousShift = state.stageShift
+      stage.style.translate = previousShift ? '0 ' + previousShift + 'px' : ''
+    }
     setActive(state.active)
+    paintProjects(state)
+    if (!progress.hidden) line.style.transform = 'scaleX(' + state.fraction + ')'
     revealAbout(state)
     for (const chapter of chapters) {
       const { root, copy, id } = chapter
@@ -128,9 +190,15 @@ export function bindScenes(stage: HTMLElement) {
   }
 
   return {
-    resize, paint,
+    measure, resize, paint,
+    get products() { return products },
     requestFocus(id?: SceneId) { focusTarget = id },
     dispose() {
+      stage.style.translate = ''
+      projects.style.removeProperty('margin-top')
+      projects.inert = false
+      projects.removeAttribute('data-active')
+      track.removeAttribute('data-reading')
       for (const marker of markers) marker.style.removeProperty('top')
       for (const chapter of chapters) {
         chapter.root.inert = true

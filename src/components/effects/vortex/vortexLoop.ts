@@ -49,7 +49,7 @@ export function startVortexLoop(
     elapsed += delta
     last = animate ? now : undefined
     if (!draw(elapsed, dirty, delta, interval)) {
-      pause()
+      if (!disposed) pause()
       return
     }
     dirty = false
@@ -107,6 +107,8 @@ export function startVortexLoop(
   resize.observe(copy)
   const about = canvas.parentElement?.querySelector('.about-copy')
   if (about) resize.observe(about)
+  const track = canvas.parentElement?.parentElement
+  if (track) for (const element of track.querySelectorAll('[data-project], [data-demo]')) resize.observe(element)
   window.addEventListener('resize', invalidate)
   window.addEventListener('scroll', scroll, { passive: true })
   document.addEventListener('visibilitychange', sync)

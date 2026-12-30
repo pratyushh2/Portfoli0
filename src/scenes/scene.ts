@@ -2,6 +2,8 @@ import type { PerspectiveCamera, Scene, Vector3 } from 'three'
 import type { Preset } from '../components/effects/vortex/vortexConfig'
 
 export const chapterIds = ['skills', 'projects', 'education', 'contact'] as const
+export const webglChapters = ['skills', 'education', 'contact'] as const
+export type VisualChapter = typeof webglChapters[number]
 export type ChapterId = typeof chapterIds[number]
 export type SceneId = 'hero' | 'about' | ChapterId
 
@@ -14,6 +16,15 @@ export interface SceneView {
   mobile: boolean // portrait/square or width <= 480
   visualTop: number // normalized Y, available illustration region below stacked copy
   visualBottom: number
+  products?: readonly [ProductBounds, ProductBounds]
+}
+
+// Demo offsets relative to each article, normalized by the stage dimensions.
+export interface ProductBounds {
+  x: number
+  y: number
+  width: number
+  height: number
 }
 
 export interface ScenePointer {
@@ -30,7 +41,8 @@ export interface SceneFrame {
   delta: number // seconds, clamped to 0.1
   reduced: boolean
   progress: number // 0..1 over this chapter's own native scroll distance
-  enter: number // eased 0..1 over the first 20–25% of the chapter
+  projectBottom: number // normalized bottom of the last article, for the map reveal
+  enter: number // eased 0..1 over the chapter's configured entry interval
   exit: number // eased 0..1 during the next chapter's entry
   opacity: number // multiply all visible WebGL materials by this envelope once
   active: boolean // only one chapter accepts input

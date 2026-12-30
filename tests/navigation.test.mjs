@@ -16,6 +16,9 @@ function navigation(t, hash, reduced = false) {
     classList = { remove() {} }
     inert = true
     offsetHeight = 100
+    offsetTop = 140
+    offsetLeft = 700
+    offsetWidth = 620
     focus() { focus = this }
     setAttribute(key, value) { this.attrs.set(key, value) }
     removeAttribute(key) { this.attrs.delete(key) }
@@ -46,8 +49,12 @@ function navigation(t, hash, reduced = false) {
   track.getBoundingClientRect = () => ({ top: -window.scrollY })
   hero.parentElement = track
   hero.offsetHeight = 900
-  hero.addEventListener = (key, listener) => listeners.set(key, listener)
-  hero.removeEventListener = key => listeners.delete(key)
+  track.addEventListener = (key, listener) => listeners.set(key, listener)
+  track.removeEventListener = key => listeners.delete(key)
+  track.querySelector('[data-project="filing"]').offsetHeight = 1008
+  track.querySelector('[data-project="synaps"]').offsetHeight = 1008
+  // Reflect the real track containing the sticky stage, fixed UI and articles.
+  hero.nodes = track.nodes
   const timeline = createHeroTimeline(hero, new Item())
   const node = query => hero.querySelector(query)
   const chapter = id => node('[data-chapter="' + id + '"]')
@@ -82,8 +89,9 @@ test('direct load, fragment changes and keyboard navigation synchronize chapter 
     assert.equal(location.hash, '#' + id)
     assert.equal(timeline.state.active, id)
     assert.equal(nav.hero.dataset.scene, id)
-    assert.equal(node('[data-scene]').textContent, '0' + (sceneIds.indexOf(id) + 1) + ' / 06')
-    assert.equal(node('[data-scroll-cue]').hidden, id === 'contact')
+    assert.equal(node('.hero-footer [data-scene]').textContent, '0' + (sceneIds.indexOf(id) + 1) + ' / 06')
+    assert.equal(node('[data-scroll-cue]').hidden, id !== 'hero')
+    assert.equal(node('[data-progress]').hidden, id === 'contact')
     assert.equal(node('[data-restart]').hidden, id !== 'contact')
     assert.equal(node('.hero-copy').inert, true)
     assert.equal(node('.about-copy').inert, id !== 'about')
@@ -181,3 +189,74 @@ test('rotation preserves the progress of the current scene across compact layout
   }
 })
 
+test('article reflow preserves the approach, the reading position and the second handoff independently', () => {
+  const compact = measureJourney(800, true, false, [1540, 1900])
+  const wide = measureJourney(900, false, false, [1008, 1008])
+  for (const [a, b] of [[compact, wide], [wide, compact]]) {
+    const phase = l => [l.start.projects, l.projectTop, l.projectTop + l.first, l.start.education]
+    const old = phase(a)
+    const next = phase(b)
+    for (let i = 0; i < 3; i++) for (const t of [0, 0.25, 0.68, 0.99, 0.99999]) {
+      const y = old[i] + t * (old[i + 1] - old[i])
+      const state = sampleJourney(a, y, createJourneyState())
+      const mapped = remapOffset(a, b, y, state.active)
+      assert.ok(Math.abs(mapped - next[i] - t * (next[i + 1] - next[i])) < 1e-8)
+      assert.ok(mapped < b.start.education)
+      const back = remapOffset(b, a, mapped, state.active)
+      assert.ok(Math.abs(back - y) < 1e-8)
+    }
+    assert.equal(remapOffset(a, b, a.anchor.projects, 'projects'), b.anchor.projects)
+  }
+})
+
+test('tall stacked demos reveal at their own document offsets and reverse without changing project focus', t => {
+  const { timeline, node, chapter, marker } = navigation(t, '#projects')
+  const first = node('[data-project="filing"]')
+  const second = node('[data-project="synaps"]')
+  first.offsetHeight = 1580
+  second.offsetHeight = 1816
+  for (const article of [first, second]) {
+    const demo = article.querySelector('[data-demo]')
+    demo.offsetTop = 790
+    demo.offsetHeight = 652
+  }
+  timeline.resize()
+  const top = marker('projects') - 54
+  const visit = y => {
+    window.scrollY = top + y
+    timeline.scroll()
+    assert.equal(timeline.state.active, 'projects')
+    assert.equal(chapter('projects').inert, false)
+    assert.ok(Math.abs(timeline.state.projectBottom * 900 - first.offsetHeight - second.offsetHeight + y) < 1e-8)
+    return [Number(first.style['--project-01']), Number(second.style['--project-02'])]
+  }
+  const halfway = visit(250)
+  assert.ok(halfway[0] > 0 && halfway[0] < 1)
+  assert.equal(halfway[1], 0)
+  assert.deepEqual(visit(810), [1, 0])
+  assert.deepEqual(visit(first.offsetHeight + 810), [1, 1])
+  assert.deepEqual(visit(first.offsetHeight + 250), [1, halfway[0]])
+  assert.deepEqual(visit(250), halfway)
+})
+
+test('discrete handoffs move with the real articles while reduced motion keeps both examples complete', t => {
+  const { timeline, node, chapter, hero } = navigation(t, '#projects', true)
+  const layout = measureJourney(900, false, true)
+  const move = y => {
+    window.scrollY = y
+    timeline.scroll()
+    assert.equal(chapter('projects').inert, false)
+    assert.equal(node('[data-project="filing"]').style['--project-01'], '1')
+    assert.equal(node('[data-project="synaps"]').style['--project-02'], '1')
+  }
+  move(layout.start.projects + 320)
+  assert.equal(hero.style.translate, '0 -320px')
+  const first = structuredClone(timeline.state)
+  move(layout.start.education + 110)
+  assert.equal(hero.style.translate, '0 709px')
+  assert.equal(chapter('education').inert, true)
+  move(layout.anchor.projects)
+  assert.equal(hero.style.translate, '')
+  move(layout.start.projects + 320)
+  assert.deepEqual(timeline.state, first)
+})

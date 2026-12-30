@@ -22,10 +22,22 @@ export function createNetworkControls(hero: HTMLElement, requestFrame: () => voi
 
   function setScene(scene?: NeuralScene) {
     if (scene === current) return
+    if (current) {
+      hero.removeEventListener('pointermove', move)
+      hero.removeEventListener('pointerleave', clearPointer)
+      hero.removeEventListener('click', activate)
+      window.removeEventListener('blur', clearPointer)
+    }
     current = scene
     // On shorter screens the sticky stage can have settled below its
     // initial mount offset by the time the network becomes interactive.
-    if (scene) bounds = undefined
+    if (scene) {
+      bounds = undefined
+      hero.addEventListener('pointermove', move, { passive: true })
+      hero.addEventListener('pointerleave', clearPointer)
+      hero.addEventListener('click', activate)
+      window.addEventListener('blur', clearPointer)
+    }
     clearPointer()
     focused = -1
     if (scene && document.activeElement === keyboard) select(1)
@@ -86,10 +98,6 @@ export function createNetworkControls(hero: HTMLElement, requestFrame: () => voi
     requestFrame()
   }
 
-  hero.addEventListener('pointermove', move, { passive: true })
-  hero.addEventListener('pointerleave', clearPointer)
-  hero.addEventListener('click', activate)
-  window.addEventListener('blur', clearPointer)
   keyboard.addEventListener('focus', focus)
   keyboard.addEventListener('blur', blur)
   keyboard.addEventListener('keydown', key)
@@ -112,10 +120,6 @@ export function createNetworkControls(hero: HTMLElement, requestFrame: () => voi
     },
     dispose() {
       setScene()
-      hero.removeEventListener('pointermove', move)
-      hero.removeEventListener('pointerleave', clearPointer)
-      hero.removeEventListener('click', activate)
-      window.removeEventListener('blur', clearPointer)
       keyboard.removeEventListener('focus', focus)
       keyboard.removeEventListener('blur', blur)
       keyboard.removeEventListener('keydown', key)

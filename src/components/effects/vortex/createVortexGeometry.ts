@@ -8,10 +8,8 @@ function createSurface(sample: Tunnel) {
   const { sections, sides, folds } = config.tunnel
   const vertices = (sections + 1) * (sides + 1)
   const positions = new Float32Array(vertices * 3)
-  const flow = new Float32Array(vertices * 3)
-  const indices = new Uint32Array(sections * sides * 6)
+  const flow = new Float32Array(vertices * 4)
   const point = new Vector3()
-  let cursor = 0
   for (let i = 0; i <= sides; i++) {
     const angle = i / sides * Math.PI * 2
     let crest = 0
@@ -23,24 +21,40 @@ function createSurface(sample: Tunnel) {
       const t = j / sections
       const k = i * (sections + 1) + j
       sample(point, t, angle).toArray(positions, k * 3)
-      flow[k * 3] = t
-      flow[k * 3 + 1] = angle
-      flow[k * 3 + 2] = crest
-      if (i < sides && j < sections) {
-        const next = k + sections + 1
+      // The material weave is invariant in tube coordinates. Compute it
+      // once in the geometry worker instead of four sines per vertex/frame.
+      const warp = angle + 0.035 * Math.sin(3 * angle + 8 * t) + 0.011 * Math.sin(9 * angle - 6 * t)
+      flow[k * 4] = t
+      flow[k * 4 + 1] = warp
+      flow[k * 4 + 2] = crest
+      flow[k * 4 + 3] = 0.5 + 0.3 * Math.sin(5 * warp - 4 * t) + 0.2 * Math.sin(8 * warp + 7 * t)
+    }
+  }
+  // All three tessellations share positions and one 16-bit index buffer.
+  // Each occupies one contiguous draw range, including the complete seam.
+  const indices = new Uint16Array(sections * sides * 6 * 1.75)
+  let cursor = 0
+  for (const level of [1, 2, 4]) {
+    const sideStep = level === 4 ? 2 : 1
+    const step = level === 1 ? 1 : 2
+    for (let i = 0; i < sides; i += sideStep) {
+      for (let j = 0; j < sections; j += step) {
+        const k = i * (sections + 1) + j
+        const next = k + sideStep * (sections + 1)
         indices[cursor++] = k
         indices[cursor++] = next
-        indices[cursor++] = k + 1
+        indices[cursor++] = k + step
         indices[cursor++] = next
-        indices[cursor++] = next + 1
-        indices[cursor++] = k + 1
+        indices[cursor++] = next + step
+        indices[cursor++] = k + step
       }
     }
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
-  geometry.setAttribute('aFlow', new BufferAttribute(flow, 3))
+  geometry.setAttribute('aFlow', new BufferAttribute(flow, 4))
   geometry.setIndex(new BufferAttribute(indices, 1))
+  geometry.setDrawRange(0, sections * sides * 6)
   return geometry
 }
 
@@ -118,6 +132,9 @@ function createGrains(sample: Tunnel, strands: Strand[], paths: FlowPaths, count
 }
 
 export function selectDrawRanges(geometry: ReturnType<typeof createVortexGeometry>, quality: Quality) {
+  const full = config.tunnel.sections * config.tunnel.sides * 6
+  const offset = quality.surfaceStep === 1 ? 0 : quality.surfaceStep === 2 ? full : 1.5 * full
+  geometry.surface.setDrawRange(offset, full / quality.surfaceStep)
   geometry.grains.setDrawRange(0, quality.particles)
   geometry.foreground.setDrawRange(0, quality.foreground)
   geometry.lines.setDrawRange(0, quality.strands * indicesPerStrand)

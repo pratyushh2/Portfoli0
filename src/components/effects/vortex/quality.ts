@@ -19,9 +19,9 @@ export function createQuality(requested: string | null, constrained: boolean, na
 
   // Sample visible frame intervals only. A fast About frame is not evidence
   // that a device can handle a denser vortex.
-  function observe(dt: number, allowUpgrade: boolean) {
+  function observe(dt: number, allowUpgrade: boolean, sampling = true) {
     if (fixed >= 0) return false
-    if (dt <= 0) {
+    if (!sampling || !(dt > 0) || dt > 0.25) {
       reset()
       return false
     }

@@ -11,9 +11,9 @@ void main() {
   float shadow = exp(-6.5 * penumbra.x * penumbra.x - 11.0 * penumbra.y * penumbra.y);
   vec2 streak = vPlane + vec2(0.18, 0.07 + 0.41 * vPlane.x);
   float caustic = vGlass * exp(-8.5 * streak.x * streak.x - 80.0 * streak.y * streak.y);
-  vec3 color = mix(uGraphite, uIce * 1.75, caustic * 0.94);
+  vec3 color = mix(uGraphite, uIce, caustic * 0.78);
   float feather = (1.0 - smoothstep(0.78, 1.0, max(abs(vPlane.x), abs(vPlane.y))));
-  float alpha = (0.29 * contact + 0.11 * shadow + 0.29 * caustic) * feather;
+  float alpha = (0.23 * contact + 0.10 * shadow + 0.16 * caustic) * feather;
   gl_FragColor = vec4(color, alpha * uOpacity);
   #include <colorspace_fragment>
 }

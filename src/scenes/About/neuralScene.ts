@@ -11,6 +11,7 @@ import connectionFragment from '../../shaders/about/connection.frag.glsl?raw'
 import inputVertex from '../../shaders/about/input.vert.glsl?raw'
 import inputFragment from '../../shaders/about/input.frag.glsl?raw'
 import { seededRandom } from '../../components/effects/vortex/tunnel'
+import { presets } from '../../components/effects/vortex/vortexConfig'
 import { heroConfig } from '../Hero/heroConfig'
 import { ramp } from '../Hero/heroTimeline'
 import { aboutConfig } from './aboutConfig'
@@ -38,7 +39,7 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
   const nodeOpacity = { value: 0 }
   const surface = new InstancedBufferAttribute(new Float32Array(nodes.length * 3), 3)
     .setUsage(DynamicDrawUsage)
-  const spheres = new InstancedMesh(new SphereGeometry(1, mobile ? 20 : 28, mobile ? 14 : 20), new ShaderMaterial({
+  const spheres = new InstancedMesh(new SphereGeometry(1, mobile ? 16 : 24, mobile ? 12 : 16), new ShaderMaterial({
     vertexShader: neuronVertex, fragmentShader: neuronFragment,
     uniforms: { ...uniforms, uOpacity: nodeOpacity }, transparent: true,
   }), nodes.length)
@@ -72,7 +73,7 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
 
   const random = seededRandom(network.seed)
   const grains = new BufferGeometry()
-  grains.setAttribute('position', new BufferAttribute(Float32Array.from({ length: mobile ? 0 : 5400 }, random), 3))
+  grains.setAttribute('position', new BufferAttribute(Float32Array.from({ length: mobile ? 0 : presets.high.neural * 3 }, random), 3))
   const feed = nodes[columns[0]![columns[0]!.length - 2]!]!
   const source = new Vector3()
   const clock = { value: 0 }
@@ -216,6 +217,7 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
     }
     const charge = ramp(progress, scroll.assembly, scroll.action[1]) * (1 - morph)
     let changed = matricesDirty
+    let surfaceChanged = false
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!
       if (assembly < 1) point.copy(node.position).applyMatrix4(view).toArray(targets, i * 3)
@@ -231,29 +233,41 @@ export function createNeuralScene(mobile: boolean, camera: PerspectiveCamera, ta
         changed = true
       }
       const glass = Number(node.glass)
-      surface.setXYZ(i, MathUtils.lerp(glass, destinations?.[i]?.glass ?? glass, morph),
-        signals.nodes[i]! * charge, hover[i]!)
+      const finish = Math.fround(MathUtils.lerp(glass, destinations?.[i]?.glass ?? glass, morph))
+      const energy = Math.fround(signals.nodes[i]! * charge)
+      if (surface.getX(i) !== finish || surface.getY(i) !== energy || surface.getZ(i) !== hover[i]) {
+        surface.setXYZ(i, finish, energy, hover[i]!)
+        surfaceChanged = true
+      }
     }
     if (changed) spheres.instanceMatrix.needsUpdate = true
     matricesDirty = false
-    surface.needsUpdate = true
+    if (surfaceChanged) surface.needsUpdate = true
+    if (!wires.visible) return selected
+    let linksChanged = false
     for (let i = 0; i < edges.length; i++) {
       const edge = edges[i]!
       const adjacent = Math.max(hover[edge.from]!, hover[edge.to]!)
-      const dim = 1 - 0.56 * focus * (1 - adjacent)
-      light.setXYZW(i, Math.max(signals.light[i]! * charge * dim, adjacent * 0.79),
-        signals.head[i]!, signals.strength[i]! * charge, dim)
+      const dim = Math.fround(1 - 0.56 * focus * (1 - adjacent))
+      const energy = Math.fround(Math.max(signals.light[i]! * charge * dim, adjacent * 0.79))
+      const strength = Math.fround(signals.strength[i]! * charge)
+      const head = strength ? signals.head[i]! : 0
+      if (light.getX(i) === energy && light.getY(i) === head
+          && light.getZ(i) === strength && light.getW(i) === dim) continue
+      light.setXYZW(i, energy, head, strength, dim)
+      linksChanged = true
     }
-    light.needsUpdate = true
+    if (linksChanged) light.needsUpdate = true
     return selected
   }
 
   signals.update(0, false)
   return {
     scene, graph, update, resize, pick, nextVisible, setHandoff, send: signals.send,
+    get pointCount() { return stream.visible ? grains.drawRange.count : 0 },
     setRatio(ratio: number, quality: SceneView['quality'] = 'high') {
       dpr.value = ratio
-      grains.setDrawRange(0, quality === 'high' ? 1800 : quality === 'medium' ? 1000 : 500)
+      grains.setDrawRange(0, mobile ? 0 : presets[quality].neural)
     },
     dispose() {
       spheres.dispose()

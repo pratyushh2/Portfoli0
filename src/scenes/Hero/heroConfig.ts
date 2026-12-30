@@ -1,26 +1,27 @@
 export const heroConfig = {
-  // Entrance times in seconds, relative to the initial Hero mount.
+  // Seconds from first mount. Links are available throughout the entrance.
   entrance: {
-    background: [0, 0.5],
-    vortex: [0.2, 1.2],
-    first: [0.5, 1.3],
-    second: [0.7, 1.5],
-    role: [1, 1.6],
-    intro: [1.1, 1.7],
-    interface: [1.2, 1.9],
-    objects: [1.3, 2.2],
-    rise: 30,
-    blur: 10,
+    background: [0, 0.34],
+    vortex: [0.08, 0.86],
+    first: [0.17, 0.79],
+    second: [0.29, 0.91],
+    role: [0.48, 1.01],
+    intro: [0.57, 1.12],
+    interface: [0.35, 0.94],
+    objects: [0.72, 1.58],
+    rise: 21,
+    blur: 3,
   },
   exit: {
-    distance: 2.4, // viewport heights
+    distance: 1.88, // viewport heights
     dissolve: 0.2,
-    flight: 0.45,
-    light: 0.75,
+    wipeEnd: 0.45,
+    flight: 0.70,
+    light: 0.85,
     cameraDepth: 16,
-    flowBoost: 1.35,
-    streak: 1.6,
+    flowBoost: 1.28,
+    streak: 1.12,
   },
-  name: { radius: 74, maxGrains: 54000, mobileGrains: 16000, drift: 0.3 },
-  objects: { scale: 0.82, floatPixels: 6, parallax: 10, hoverRate: 8, flipSeconds: 5.5 },
+  name: { radius: 66, maxGrains: 14_000, mobileGrains: 6_000, drift: 0.28 },
+  objects: { scale: 0.82, floatPixels: 5, parallax: 9, hoverRate: 9 },
 } as const

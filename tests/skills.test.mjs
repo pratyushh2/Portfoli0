@@ -9,6 +9,7 @@ const { closedSkills, highlightedTechnology, revealCategory, setTechnology, togg
 const { edges, edgeBetween, layoutSkills, nodeCount, pickSkillNode, technologyNodes } =
   await import('../src/scenes/Skills/network.ts')
 const { createSkillSignals, isSkillCategory } = await import('../src/scenes/Skills/signals.ts')
+const { createSkillMorph, retrievalEdges, skillForms } = await import('../src/scenes/Skills/forms.ts')
 const { createSkillsScene } = await import('../src/scenes/Skills/scene.ts')
 
 function viewAt(width, height, visualTop = 0.58, visualBottom = 0.89, quality = 'medium') {
@@ -24,6 +25,8 @@ function linkIds(path) {
 }
 
 test('verified technologies map to independent targets in their categories and cover every node', () => {
+  assert.deepEqual(skillCategories.map(category => category.label),
+    ['AI & Retrieval', 'Frontend', 'Backend & Data', 'Languages & Tools'])
   const used = new Set()
   for (const { id, technologies } of skillCategories) {
     const targets = technologyNodes[id]
@@ -40,6 +43,103 @@ test('verified technologies map to independent targets in their categories and c
     assert.equal(edgeBetween(from, to), index)
     assert.equal(Math.floor(to / 4), 1 + Math.floor(from / 4))
   }
+})
+
+test('the retrieval cluster prunes long wires and keeps both signal branches connected', () => {
+  const points = skillForms.ai
+  for (let source = 0; source < 12; source++) {
+    const [x, y, z] = points[source]
+    const distance = id => {
+      const [u, v, w] = points[edges[id].to]
+      return Math.hypot(x - u, y - v, (z - w) * 82)
+    }
+    const outgoing = edges.flatMap(({ from }, id) => source === from ? [id] : [])
+    const selected = outgoing.filter(id => retrievalEdges[id])
+    assert.equal(selected.length, 2)
+    assert.ok(Math.max(...selected.map(distance)) <= Math.min(...outgoing.filter(id => !retrievalEdges[id]).map(distance)))
+  }
+  for (const id of [...linkIds([1, 6, 10, 15]), ...linkIds([6, 9, 14])]) assert.equal(retrievalEdges[id], 1)
+})
+
+test('category poses retarget continuously, settle once and return to the network on rapid departure', () => {
+  const morph = createSkillMorph()
+  assert.equal(morph.update(undefined, 0, false, 0), false)
+  morph.update('frontend', 0.2, false, 0)
+  assert.equal(morph.weights.frontend, 0.5)
+  morph.update('backend', 0, false, 0)
+  assert.equal(morph.weights.frontend, 0.5)
+  morph.update('backend', 0.2, false, 0)
+  assert.equal(morph.weights.frontend, 0.25)
+  assert.equal(morph.weights.backend, 0.5)
+  morph.update('languages', 0, true, 0)
+  assert.deepEqual(morph.weights, { ai: 0, frontend: 0, backend: 0, languages: 1 })
+  assert.equal(morph.update('languages', 0.1, false, 0), false)
+  morph.update(undefined, 0, false, 0.4)
+  assert.equal(Object.values(morph.weights).reduce((sum, weight) => sum + weight), 0)
+})
+
+test('all four shapes share one mesh, preserve handoff data and expose each technology on desktop and mobile', () => {
+  const root = { dataset: {}, toggleAttribute() {} }
+  const chapter = createSkillsScene({ root, requestFrame() {} })
+  const [shadows, wires, forms] = chapter.scene.children
+  const frame = { active: true, reduced: true, enter: 1, exit: 0, delta: 0, opacity: 1, pointer: { inside: false } }
+  const matrix = new Matrix4()
+  const vertex = new Vector3()
+  const resources = new Set([forms.material, wires.material, shadows.material, forms.geometry, wires.geometry, shadows.geometry])
+  for (const view of [viewAt(1920, 1080), viewAt(1280, 720), viewAt(768, 1024), viewAt(320, 568, 0.64)]) {
+    chapter.resize(view)
+    chapter.update(frame)
+    const { width, height, focal, mobile, visualTop, visualBottom } = view
+    const anchors = chapter.anchors.slice()
+    const styles = chapter.nodeStyle.slice()
+    const resting = forms.instanceMatrix.array.slice()
+    const geometry = forms.geometry
+    resources.add(geometry)
+    const vertices = geometry.getAttribute('aEdge')
+    const surface = geometry.getAttribute('aSurface')
+    for (const { id } of skillCategories) {
+      root.dataset.skillsCategory = id
+      for (const target of technologyNodes[id]) {
+        root.dataset.skillsNode = String(target)
+        chapter.update(frame)
+        forms.getMatrixAt(target, matrix)
+        assert.ok(matrix.determinant() > 0)
+        assert.equal(surface.getZ(target), 1)
+      }
+      assert.equal(geometry, forms.geometry)
+      assert.equal(shadows.visible, false)
+      assert.equal(wires.visible, id === 'ai')
+      const version = forms.instanceMatrix.version
+      chapter.update({ ...frame, reduced: false, delta: 0.1 })
+      assert.equal(forms.instanceMatrix.version, version)
+      assert.deepEqual(chapter.anchors, anchors)
+      assert.deepEqual(chapter.nodeStyle, styles)
+      for (let node = 0; node < nodeCount; node++) {
+        forms.getMatrixAt(node, matrix)
+        const visible = id === 'ai' || technologyNodes[id].includes(node)
+        assert.equal(matrix.determinant() > 0, visible)
+        if (!visible) continue
+        // Conservative outer shell, before bevels. No browser or GPU required.
+        for (let i = 0; i < vertices.count; i++) {
+          vertex.fromBufferAttribute(vertices, i)
+          if (id === 'ai') vertex.normalize()
+          vertex.applyMatrix4(matrix)
+          const x = 0.5 - vertex.x * focal / (vertex.z * width)
+          const y = 0.5 + vertex.y * focal / (vertex.z * height)
+          assert.ok(x > (mobile ? 0.05 : 0.45) && x < 0.97, id)
+          assert.ok(y > (mobile ? visualTop : 0.26) && y < (mobile ? visualBottom : 0.8), id)
+        }
+      }
+    }
+    delete root.dataset.skillsCategory
+    delete root.dataset.skillsNode
+    chapter.update({ ...frame, active: false, exit: 0.58, reduced: false })
+    assert.deepEqual(forms.instanceMatrix.array, resting)
+    assert.ok(wires.visible)
+  }
+  for (const resource of resources) resource.addEventListener('dispose', () => resources.delete(resource))
+  chapter.dispose()
+  assert.equal(resources.size, 0)
 })
 
 test('disclosure switches retain the selected technology within one category and reset it between categories', () => {
@@ -223,4 +323,65 @@ test('scene follows DOM selection and pointer activation while fading geometry t
   assert.equal(spheres.geometry, original)
   chapter.dispose()
   assert.equal(chapter.scene.children.length, 0)
+})
+
+test('Skills sleeps between pulses, wakes on input and clears scheduled work on leave or disposal', () => {
+  let id = 0
+  let wakes = 0
+  const timers = new Map()
+  const host = {
+    getComputedStyle() { return { getPropertyValue() { return '' } } },
+    setTimeout(fn, ms) { timers.set(++id, { fn, ms }); return id },
+    clearTimeout(timer) { timers.delete(timer) },
+  }
+  const root = { dataset: {}, toggleAttribute() {}, ownerDocument: { defaultView: host } }
+  const scene = createSkillsScene({ root, requestFrame() { wakes++ } })
+  scene.resize(viewAt(1440, 900))
+  const frame = { active: true, reduced: false, enter: 1, opacity: 1, exit: 0, delta: 0, pointer: { inside: false } }
+  const draw = (delta = 0) => scene.update({ ...frame, delta })
+  const pulse = () => {
+    assert.equal(timers.size, 1)
+    const [key, timer] = timers.entries().next().value
+    timers.delete(key)
+    timer.fn()
+    draw()
+    assert.equal(scene.needsAnimation(), true)
+  }
+  draw()
+  assert.equal(scene.needsAnimation(), false)
+  assert.equal(timers.size, 1)
+  assert.equal(timers.get(1).ms, 3700)
+  for (let i = 0; i < 30; i++) draw()
+  assert.equal(id, 1)
+  pulse()
+  assert.equal(wakes, 1)
+  const light = scene.scene.children[1].geometry.getAttribute('aSignal')
+  assert.ok(light.array.some((value, i) => i % 4 === 2 && value > 0))
+  for (let i = 0; i < 17; i++) draw(0.1)
+  assert.equal(scene.needsAnimation(), false)
+  assert.equal(timers.size, 1)
+  root.dataset.skillsCategory = 'frontend'
+  draw()
+  assert.equal(timers.size, 0)
+  assert.equal(scene.needsAnimation(), true)
+  for (let i = 0; i < 20; i++) draw(0.1)
+  assert.equal(scene.needsAnimation(), false)
+  pulse()
+  assert.equal(wakes, 2)
+  delete root.dataset.skillsCategory
+  root.dataset.skillsNode = '5'
+  for (let i = 0; i < 17; i++) draw(0.1)
+  assert.equal(scene.needsAnimation(), false)
+  assert.equal(timers.size, 0)
+  delete root.dataset.skillsNode
+  draw()
+  assert.equal(timers.size, 1)
+  scene.deactivate()
+  assert.equal(timers.size, 0)
+  scene.update({ ...frame, reduced: true })
+  assert.equal(timers.size, 0)
+  draw()
+  assert.equal(timers.size, 1)
+  scene.dispose()
+  assert.equal(timers.size, 0)
 })

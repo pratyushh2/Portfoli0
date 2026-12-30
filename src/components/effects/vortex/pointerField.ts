@@ -44,8 +44,7 @@ export function createPointerField(hero: HTMLElement, isObject = (_x: number, _y
   let lastMove = 0
   let count = 0
 
-  function measure() {
-    const rect = hero.getBoundingClientRect()
+  function measure(rect = hero.getBoundingClientRect()) {
     if (left === rect.left && top === rect.top && size.x === rect.width && size.y === rect.height) return
     left = rect.left
     top = rect.top
@@ -61,7 +60,13 @@ export function createPointerField(hero: HTMLElement, isObject = (_x: number, _y
   }
 
   function reset() {
-    enabled = false
+    if (enabled) {
+      for (const type of events) hero.removeEventListener(type, track)
+      for (const type of exits) hero.removeEventListener(type, end)
+      window.removeEventListener('blur', release)
+      window.removeEventListener('scroll', release)
+      enabled = false
+    }
     release()
     gestures.reset()
     moved = false
@@ -144,8 +149,14 @@ export function createPointerField(hero: HTMLElement, isObject = (_x: number, _y
   }
 
   function update(time: number, dt: number) {
-    enabled = settings.enabled && dt > 0
-    if (!enabled) return
+    if (!settings.enabled || dt <= 0) return
+    if (!enabled) {
+      enabled = true
+      for (const type of events) hero.addEventListener(type, track, { passive: true })
+      for (const type of exits) hero.addEventListener(type, end, { passive: true })
+      window.addEventListener('blur', release)
+      window.addEventListener('scroll', release, { passive: true })
+    }
     gestures.update(time, dt)
     const inside = activeId !== undefined
     if (!inside && !pointer.z && !count) return
@@ -175,19 +186,10 @@ export function createPointerField(hero: HTMLElement, isObject = (_x: number, _y
 
   const events = ['pointerenter', 'pointermove', 'pointerdown'] as const
   const exits = ['pointerleave', 'pointerup', 'pointercancel'] as const
-  for (const type of events) hero.addEventListener(type, track, { passive: true })
-  for (const type of exits) hero.addEventListener(type, end, { passive: true })
-  window.addEventListener('blur', release)
-  window.addEventListener('scroll', release, { passive: true })
 
   return {
     uniforms, measure, update, reset, target,
     get inside() { return activeId !== undefined },
-    dispose() {
-      for (const type of events) hero.removeEventListener(type, track)
-      for (const type of exits) hero.removeEventListener(type, end)
-      window.removeEventListener('blur', release)
-      window.removeEventListener('scroll', release)
-    },
+    dispose: reset,
   }
 }
